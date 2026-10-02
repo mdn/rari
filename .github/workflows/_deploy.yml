@@ -16,9 +16,9 @@ on:
         required: true
         type: string
       build-workflow-run-id:
-        description: "ID of the workflow run that created the artifact (defaults to the current run)"
+        description: "ID of the workflow run that created the artifact (0 for the current run)"
         type: number
-        required: false
+        default: 0
     outputs:
       url:
         description: "Deployment URL"
@@ -58,7 +58,7 @@ jobs:
           name: ${{ inputs.build-artifact-name }}
           path: ${{ env.BUILD_OUT_ROOT }}
           github-token: ${{ inputs.build-workflow-run-id && github.token || '' }}
-          run-id: ${{ inputs.build-workflow-run-id || '' }}
+          run-id: ${{ inputs.build-workflow-run-id || github.run_id }}
 
       - name: Authenticate with GCP
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
