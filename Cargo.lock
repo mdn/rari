@@ -4140,9 +4140,8 @@ dependencies = [
 
 [[package]]
 name = "tree-sitter-mdn"
-version = "0.1.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7119d7f54af048959573d8688fc10f095ff2c6d83ece2fcd54afac6608ed616"
+version = "0.1.7"
+source = "git+https://github.com/mdn/tree-sitter-mdn?branch=named-macro-arguments#a3f9bec277febdd5511b880dfb8c0245747f0587"
 dependencies = [
  "cc",
  "tree-sitter-language",
