@@ -142,6 +142,9 @@ tower-http = { version = "0.7", features = ["catch-panic", "fs"] }
 tower = "0.5"
 dotenvy = "0.15"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(target_env = "musl")'.dependencies]
 mimalloc = "0.1"
 
