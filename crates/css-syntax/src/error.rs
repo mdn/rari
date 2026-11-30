@@ -8,6 +8,12 @@ use thiserror::Error;
 pub enum SyntaxError {
     #[error(transparent)]
     SyntaxDefinitionError(#[from] SyntaxDefinitionError),
+    #[error("Failed to parse syntax of {name} (`{syntax}`): {source}")]
+    ParseError {
+        name: String,
+        syntax: String,
+        source: SyntaxDefinitionError,
+    },
     #[error("Expected group node, got: {}", .0.str_name())]
     ExpectedGroupNode(Node),
     #[error("IoError")]
