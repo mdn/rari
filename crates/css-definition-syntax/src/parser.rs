@@ -288,7 +288,7 @@ fn read_range_number(tokenizer: &mut Tokenizer) -> Result<u32, SyntaxDefinitionE
         .map_err(|_| SyntaxDefinitionError::ParseErrorExpectedNumber)
 }
 
-// Tolerate whitespace inside the braces (e.g. `{1, 4}` in `@webref/css`), which the spec's examples omit.
+// Tolerate whitespace inside the braces (e.g. `{1, 4}` in `@webref/css` 8.8.0), which the spec's examples omit.
 fn read_multiplier_range(
     tokenizer: &mut Tokenizer,
 ) -> Result<MultiplierRange, SyntaxDefinitionError> {
