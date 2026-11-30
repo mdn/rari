@@ -151,8 +151,8 @@ async fn get_json_handler(req: Request) -> Result<Response, AppError> {
                 file = file.as_ref()
             );
             let _enter2 = span.enter();
-            let mut json = page.build()?;
             tracing::info!("{url}");
+            let mut json = page.build()?;
             if let BuiltPage::Doc(json_doc) = &mut json {
                 let m = IN_MEMORY.get_events();
                 let (_, req_issues) = m
