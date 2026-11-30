@@ -288,8 +288,7 @@ fn read_range_number(tokenizer: &mut Tokenizer) -> Result<u32, SyntaxDefinitionE
         .map_err(|_| SyntaxDefinitionError::ParseErrorExpectedNumber)
 }
 
-// Whitespace is allowed inside the braces, see https://www.w3.org/TR/css-values-4/#component-multipliers
-// Comments are not supported.
+// Tolerate whitespace inside the braces (e.g. `{1, 4}` in `@webref/css`), which the spec's examples omit.
 fn read_multiplier_range(
     tokenizer: &mut Tokenizer,
 ) -> Result<MultiplierRange, SyntaxDefinitionError> {
