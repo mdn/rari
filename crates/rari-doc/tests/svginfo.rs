@@ -1,11 +1,11 @@
-/// Integration test for the {{svginfo}} macro's element-group anchor generation.
+/// Regression test for <https://github.com/mdn/rari/issues/1009>.
 ///
-/// Regression test for <https://github.com/mdn/rari/issues/1009>:
-/// category-group links in `{{svginfo}}` used to always produce English
-/// snake_case fragments (e.g. `#animation_elements`), even on localised pages.
-/// The fix derives the fragment from the localised display text via
-/// `RariApi::anchorize()`, matching the Markdown heading-ID path.
+/// Verifies that `{{svginfo}}` element-group links use the correct anchor for
+/// each locale, derived from the localized heading text via `anchorize()`.
+/// When a translated page does not exist, the link must fall back to the en-US
+/// anchor so the fragment points to an actual heading on the English page.
 use std::fs;
+use std::path::Path;
 
 use rari_doc::templ::templs::invoke;
 use rari_types::RariEnv;
@@ -13,9 +13,7 @@ use rari_types::globals::SETTINGS;
 use rari_types::locale::Locale;
 use rari_types::settings::Settings;
 
-/// Build the minimal `jsondata/` fixture tree under `root`.
-/// Only data needed by `{{svginfo}}` for the `<defs>` element is written.
-fn write_fixture(root: &std::path::Path) {
+fn write_jsondata(root: &Path) {
     let jsondata = root.join("jsondata");
     fs::create_dir_all(&jsondata).unwrap();
 
@@ -69,19 +67,42 @@ fn write_fixture(root: &std::path::Path) {
 }"#,
     )
     .unwrap();
+}
 
-    fs::create_dir_all(root.join("en-us")).unwrap();
-    fs::write(root.join("en-us/_redirects.txt"), "").unwrap();
+fn write_page(root: &Path, locale_folder: &str, slug: &str) {
+    let path = root
+        .join(locale_folder)
+        .join(slug.to_lowercase())
+        .join("index.md");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(
+        path,
+        format!("---\ntitle: SVG elements reference\nslug: {slug}\n---\n"),
+    )
+    .unwrap();
 }
 
 #[test]
-fn svginfo_anchor_matches_anchorize_of_localized_label() {
-    let root = tempfile::tempdir().unwrap();
-    write_fixture(root.path());
+fn svginfo_element_group_anchors() {
+    // en-US pages live under content_root; translated pages under
+    // content_translated_root.  Both roots need a _redirects.txt sentinel.
+    let content = tempfile::tempdir().unwrap();
+    let translated = tempfile::tempdir().unwrap();
+
+    write_jsondata(content.path());
+
+    fs::create_dir_all(content.path().join("en-us")).unwrap();
+    fs::write(content.path().join("en-us/_redirects.txt"), "").unwrap();
+    write_page(content.path(), "en-us", "Web/SVG/Reference/Element");
+
+    fs::create_dir_all(translated.path().join("zh-cn")).unwrap();
+    fs::write(translated.path().join("zh-cn/_redirects.txt"), "").unwrap();
+    write_page(translated.path(), "zh-cn", "Web/SVG/Reference/Element");
 
     SETTINGS
         .set(Settings {
-            content_root: root.path().to_path_buf(),
+            content_root: content.path().to_path_buf(),
+            content_translated_root: Some(translated.path().to_path_buf()),
             reader_ignores_gitignore: true,
             ..Default::default()
         })
@@ -101,7 +122,8 @@ fn svginfo_anchor_matches_anchorize_of_localized_label() {
         );
     }
 
-    // zh-CN: the localized anchor preserves the non-ASCII characters.
+    // zh-CN: translated page exists, so the localized anchor is used.
+    // anchorize("动画元素") == "动画元素" (non-ASCII characters pass through).
     {
         let env = RariEnv {
             locale: Locale::ZhCn,
