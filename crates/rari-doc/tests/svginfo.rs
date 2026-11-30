@@ -19,10 +19,7 @@ fn write_fixture(root: &std::path::Path) {
     let jsondata = root.join("jsondata");
     fs::create_dir_all(&jsondata).unwrap();
 
-    // --- SVGData.json ---------------------------------------------------
-    // Minimal entry for the `defs` element.  Uses "anyNumberOfElementsAnyOrder"
-    // as an L10n copy-key for `permittedContent`, which is legal because
-    // SVGDataDescription is `#[serde(untagged)]`.
+    // Minimal SVG data for the `defs` element.
     fs::write(
         jsondata.join("SVGData.json"),
         r#"{
@@ -41,10 +38,7 @@ fn write_fixture(root: &std::path::Path) {
     )
     .unwrap();
 
-    // --- L10n-SVG.json --------------------------------------------------
-    // Provides the keys that svginfo() requires (categories, permittedContent,
-    // anyNumberOfElementsAnyOrder) plus the group name used in the test
-    // (animationElements) for two locales.
+    // Localization entries required by svginfo() for both tested locales.
     fs::write(
         jsondata.join("L10n-SVG.json"),
         r#"{
@@ -65,8 +59,7 @@ fn write_fixture(root: &std::path::Path) {
     )
     .unwrap();
 
-    // --- L10n-Common.json -----------------------------------------------
-    // Provides listSeparator so the category list renders correctly.
+    // List separator required when rendering the category list.
     fs::write(
         jsondata.join("L10n-Common.json"),
         r#"{
@@ -108,7 +101,7 @@ fn svginfo_anchor_matches_anchorize_of_localized_label() {
         );
     }
 
-    // zh-CN: anchorize("动画元素") == "动画元素"  (non-ASCII, no stripping)
+    // zh-CN: the localized anchor preserves the non-ASCII characters.
     {
         let env = RariEnv {
             locale: Locale::ZhCn,
