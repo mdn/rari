@@ -1,7 +1,8 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
+use comrak::adapters::SyntaxHighlightMeta;
 use comrak::create_formatter;
 use comrak::html::{render_math_code_block, render_sourcepos, write_opening_tag};
 use comrak::nodes::NodeValue;
@@ -68,8 +69,8 @@ create_formatter!(CustomFormatter<RariContext>, {
                 context.cr()?;
 
                 let mut first_tag = 0;
-                let mut pre_attributes: HashMap<&'static str, Cow<str>> = HashMap::new();
-                let mut code_attributes: HashMap<&'static str, Cow<str>> = HashMap::new();
+                let mut pre_attributes: BTreeMap<&'static str, Cow<str>> = BTreeMap::new();
+                let mut code_attributes: BTreeMap<&'static str, Cow<str>> = BTreeMap::new();
 
                 let info = ncb.info.as_bytes();
 
@@ -134,14 +135,14 @@ create_formatter!(CustomFormatter<RariContext>, {
                         context.write_str("</pre>\n")?
                     }
                     Some(highlighter) => {
-                        highlighter.write_pre_tag(context, pre_attributes)?;
-                        highlighter.write_code_tag(context, code_attributes)?;
-
-                        highlighter.write_highlighted(
-                            context,
-                            Some(&ncb.info[..first_tag]).filter(|s| !s.is_empty()),
+                        let meta = SyntaxHighlightMeta::new(
+                            &ncb.info[..first_tag],
+                            ncb.info[first_tag..].trim(),
                             &ncb.literal,
-                        )?;
+                        );
+                        highlighter.write_pre_tag(context, &meta, pre_attributes)?;
+                        highlighter.write_code_tag(context, &meta, code_attributes)?;
+                        highlighter.write_highlighted(context, &meta)?;
 
                         context.write_str("</code></pre>\n")?
                     }
