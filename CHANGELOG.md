@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.2](https://github.com/mdn/rari/compare/v1.3.1...v1.3.2) (2026-12-02)
+
+
+### Performance
+
+* **build:** use thin LTO in `release-lto` profile ([#1084](https://github.com/mdn/rari/issues/1084)) ([24fabb3](https://github.com/mdn/rari/commit/24fabb330409cf918e2d722ce528cb1bf0441a3c))
+* **cli:** use `mimalloc` on musl targets ([#1062](https://github.com/mdn/rari/issues/1062)) ([1b35ab0](https://github.com/mdn/rari/commit/1b35ab0d517f812f7bf1b6fd7874b1e2b4f33a93))
+
+
+### Miscellaneous
+
+* **deps:** bump comrak from 0.59.0 to 1.2.0 ([#1076](https://github.com/mdn/rari/issues/1076)) ([dfe2d3f](https://github.com/mdn/rari/commit/dfe2d3ff7f347a4e35591b4eafb4b0d31cae0cba))
+
 ## [1.3.1](https://github.com/mdn/rari/compare/v1.3.0...v1.3.1) (2026-11-30)
 
 
