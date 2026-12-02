@@ -6,6 +6,7 @@
     { "type": "feat", "section": "Features", "hidden": false },
     { "type": "fix", "section": "Bug Fixes", "hidden": false },
     { "type": "enhance", "section": "Enhancements", "hidden": false },
+    { "type": "perf", "section": "Performance", "hidden": false },
     { "type": "chore", "section": "Miscellaneous", "hidden": false }
   ],
   "draft-pull-request": true,
