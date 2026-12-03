@@ -8,6 +8,7 @@ use thiserror::Error;
 
 use crate::fm_types::{FeatureStatus, PageType};
 
+pub mod bcd;
 pub mod error;
 pub mod fm_types;
 pub mod globals;
