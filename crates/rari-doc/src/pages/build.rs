@@ -48,10 +48,16 @@ use crate::pages::types::spa::SPA;
 use crate::pages::types::utils::FmTempl;
 use crate::specs::extract_specifications;
 use crate::templ::render::{Rendered, decode_ref, render};
+use crate::templ::templs::compat::{common_parent_parts, compat_breadcrumbs};
 use crate::translations::other_translations;
 
-impl From<BuildSection<'_>> for Section {
-    fn from(value: BuildSection) -> Self {
+impl Section {
+    fn from_build(
+        value: BuildSection,
+        locale: Locale,
+        page_url: &str,
+        breadcrumb_skip: usize,
+    ) -> Self {
         match value.typ {
             BuildSectionType::Prose | BuildSectionType::Unknown => Self::Prose(Prose {
                 title: value.heading.map(|h| h.inner_html()),
@@ -106,6 +112,16 @@ impl From<BuildSection<'_>> for Section {
                 })
             }
             BuildSectionType::Compat => {
+                let breadcrumbs = if value.has_breadcrumbs() {
+                    compat_breadcrumbs(
+                        value.query.as_deref().unwrap_or_default(),
+                        breadcrumb_skip,
+                        locale,
+                        page_url,
+                    )
+                } else {
+                    vec![]
+                };
                 let title = value
                     .heading
                     .map(|h| h.inner_html())
@@ -115,6 +131,7 @@ impl From<BuildSection<'_>> for Section {
                     title,
                     is_h3: value.is_h3,
                     id,
+                    breadcrumbs,
                     query: value.query.unwrap_or_default(),
                     content: if value.body.is_empty() {
                         None
@@ -128,6 +145,14 @@ impl From<BuildSection<'_>> for Section {
 }
 
 impl BuildSection<'_> {
+    /// Matches only the headingless H3 compat sections of multi-query pages.
+    fn has_breadcrumbs(&self) -> bool {
+        matches!(self.typ, BuildSectionType::Compat)
+            && self.is_h3
+            && self.heading.is_none()
+            && self.query.is_some()
+    }
+
     pub fn make_toc_entry(&self, with_h3: bool) -> Option<TocEntry> {
         let id = self.id.clone();
         let text = self.heading.map(|h| h.inner_html());
@@ -213,7 +238,16 @@ fn build_content<T: PageLike>(page: &T) -> Result<PageContent, DocError> {
     };
     let toc = make_toc(&sections, matches!(page.page_type(), PageType::Curriculum));
     let fragments = collect_fragment_ids(&fragment);
-    let body = sections.into_iter().map(Into::into).collect();
+    let breadcrumb_skip = common_parent_parts(
+        sections
+            .iter()
+            .filter(|section| section.has_breadcrumbs())
+            .filter_map(|section| section.query.as_deref()),
+    );
+    let body = sections
+        .into_iter()
+        .map(|section| Section::from_build(section, page.locale(), page.url(), breadcrumb_skip))
+        .collect();
     Ok(PageContent {
         body,
         toc,
