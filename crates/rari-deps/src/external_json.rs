@@ -12,6 +12,8 @@ use crate::error::DepsError;
 #[derive(Deserialize, Serialize, Default, Debug)]
 pub struct LastChecked {
     pub latest_last_check: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub url: Option<String>,
 }
 
 pub fn get_json(name: &str, url: &str, out_path: &Path) -> Result<Option<PathBuf>, DepsError> {
@@ -22,7 +24,9 @@ pub fn get_json(name: &str, url: &str, out_path: &Path) -> Result<Option<PathBuf
         .ok()
         .and_then(|current| serde_json::from_str::<LastChecked>(&current).ok())
         .unwrap_or_default();
-    if current.latest_last_check.unwrap_or_default() < now - Duration::days(1) {
+    let stale = current.latest_last_check.unwrap_or_default() < now - Duration::days(1);
+    let url_changed = current.url.as_deref() != Some(url);
+    if stale || url_changed {
         if package_path.exists() {
             fs::remove_dir_all(&package_path)?;
         }
@@ -38,6 +42,7 @@ pub fn get_json(name: &str, url: &str, out_path: &Path) -> Result<Option<PathBuf
             package_path.join("last_check.json"),
             serde_json::to_string_pretty(&LastChecked {
                 latest_last_check: Some(now),
+                url: Some(url.to_string()),
             })?,
         )?;
     }
