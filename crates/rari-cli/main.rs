@@ -15,6 +15,7 @@ use clap_verbosity_flag::Verbosity;
 use dashmap::DashMap;
 use dialoguer::Confirm;
 use dialoguer::theme::ColorfulTheme;
+use rari_doc::allowed_broken_links;
 use rari_doc::build::{
     build_blog_pages, build_contributor_spotlight_pages, build_curriculum_pages, build_docs,
     build_generic_pages, build_spas, build_top_level_meta,
@@ -45,7 +46,7 @@ use rari_types::globals::{
     SETTINGS, blog_root, build_out_root, content_root, content_translated_root,
     contributor_spotlight_root, curriculum_root, generic_content_root,
 };
-use rari_types::locale::{Locale, LocaleFilter};
+use rari_types::locale::{Locale, LocaleFilter, default_locale};
 use rari_types::settings::Settings;
 use rari_utils::io::read_to_string;
 use self_update::cargo_crate_version;
@@ -1004,6 +1005,13 @@ fn main() -> Result<(), Error> {
                 // Fix flaws in all collected pages
                 let start = std::time::Instant::now();
                 let fixed = fix_all(&all_pages, args.locale)?;
+                // Allowed broken links are pruned based on content alone.
+                if fix_content && args.locale.is_none_or(|locale| locale == default_locale()) {
+                    let pruned = allowed_broken_links::prune_file()?;
+                    if pruned > 0 {
+                        info!("Pruned {pruned} unused allowed broken links");
+                    }
+                }
                 info!(
                     "Took: {: >10.3?} for fixing {} pages (fixed {})",
                     start.elapsed(),
