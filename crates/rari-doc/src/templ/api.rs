@@ -5,6 +5,7 @@ use rari_md::anchor::anchorize;
 use rari_types::globals::{deny_warnings, settings};
 use rari_types::locale::Locale;
 
+use crate::allowed_broken_links::is_allowed;
 use crate::error::DocError;
 use crate::html::links::{LinkFlags, render_link_via_page};
 use crate::issues::get_issue_counter;
@@ -82,6 +83,7 @@ impl RariApi {
             if let DocError::PageNotFound(_, category) = &e
                 && !matches!(warn, LinkWarn::No)
                 && Page::is_category_available(*category)
+                && !is_allowed(url)
             {
                 let ic = get_issue_counter();
                 tracing::warn!(source = "templ-broken-link", ic = ic, url = url);
