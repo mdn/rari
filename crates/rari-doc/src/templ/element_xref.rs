@@ -6,9 +6,10 @@
 //! reorganizations. Slugs are locale-invariant, so walking the en-US tree is
 //! enough and the result is reused for every locale.
 //!
-//! Each element page is indexed under its path relative to the family root
-//! and, for pages nested below the root, also under its leaf segment, so a
-//! future grouping such as `Elements/forms/select` stays reachable as
+//! Each page is indexed under its path relative to the family root, which
+//! includes attribute pages such as `input/checkbox`. Element pages nested
+//! below the root are also indexed under their leaf segment, so a future
+//! grouping such as `Elements/forms/select` stays reachable as
 //! `{{HTMLElement("select")}}`. A leaf shared by several pages is marked
 //! ambiguous and only resolves via its full path.
 //!
@@ -56,7 +57,8 @@ impl ElementFamily {
 struct FamilyIndex {
     /// Lowercased sub path below the family root to canonical slug.
     paths: HashMap<String, String>,
-    /// Lowercased leaf segment to canonical slug, or `None` when ambiguous.
+    /// Lowercased leaf segment of nested element pages to canonical slug, or
+    /// `None` when ambiguous.
     leaves: HashMap<String, Option<String>>,
 }
 
@@ -102,13 +104,11 @@ fn build_family_index(family: ElementFamily) -> FamilyIndex {
     };
     let mut index = FamilyIndex::default();
     for page in pages {
-        if page.page_type() != family.page_type() {
-            continue;
-        }
         let Some(sub_slug) = page.slug().strip_prefix(family.slug_prefix()) else {
             continue;
         };
-        index_one(&mut index, sub_slug, page.slug());
+        let is_element = page.page_type() == family.page_type();
+        index_one(&mut index, sub_slug, page.slug(), is_element);
     }
     if index.paths.is_empty() {
         // E.g. the root redirects elsewhere, so no slug has the expected prefix.
@@ -121,12 +121,12 @@ fn build_family_index(family: ElementFamily) -> FamilyIndex {
     index
 }
 
-fn index_one(index: &mut FamilyIndex, sub_slug: &str, canonical_slug: &str) {
+fn index_one(index: &mut FamilyIndex, sub_slug: &str, canonical_slug: &str, is_element: bool) {
     if sub_slug.is_empty() {
         return;
     }
     let key = sub_slug.to_lowercase();
-    if let Some((_, leaf)) = key.rsplit_once('/') {
+    if is_element && let Some((_, leaf)) = key.rsplit_once('/') {
         insert_leaf(index, leaf, canonical_slug);
     }
     index.paths.insert(key, canonical_slug.to_string());
@@ -204,7 +204,11 @@ mod tests {
             "media/track",
             "table/track",
         ] {
-            index_one(&mut index, sub_slug, &format!("{PREFIX}{sub_slug}"));
+            index_one(&mut index, sub_slug, &format!("{PREFIX}{sub_slug}"), true);
+        }
+        // Attribute pages are not elements.
+        for sub_slug in ["input/checkbox", "meta/name/viewport"] {
+            index_one(&mut index, sub_slug, &format!("{PREFIX}{sub_slug}"), false);
         }
         index
     }
@@ -251,6 +255,16 @@ mod tests {
                 name: "nested leaf alias is case insensitive",
                 input: "Select",
                 expected: Some("Web/HTML/Reference/Elements/forms/select"),
+            },
+            Case {
+                name: "attribute page resolves by full sub path",
+                input: "input/checkbox",
+                expected: Some("Web/HTML/Reference/Elements/input/checkbox"),
+            },
+            Case {
+                name: "attribute page does not resolve by leaf",
+                input: "checkbox",
+                expected: None,
             },
             Case {
                 name: "unknown name does not resolve",
@@ -308,7 +322,7 @@ mod tests {
     #[test]
     fn empty_sub_slug_is_skipped() {
         let mut index = FamilyIndex::default();
-        index_one(&mut index, "", "Web/HTML/Reference/Elements");
+        index_one(&mut index, "", "Web/HTML/Reference/Elements", true);
         assert!(index.paths.is_empty());
         assert!(index.leaves.is_empty());
     }
