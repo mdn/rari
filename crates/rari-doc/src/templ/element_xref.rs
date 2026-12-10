@@ -319,6 +319,14 @@ mod tests {
         }
     }
 
+    /// The test content root has no MathML pages.
+    #[test]
+    fn missing_family_root_yields_empty_index() {
+        let index = build_family_index(ElementFamily::Mathml);
+        assert!(index.paths.is_empty());
+        assert!(index.leaves.is_empty());
+    }
+
     #[test]
     fn empty_sub_slug_is_skipped() {
         let mut index = FamilyIndex::default();

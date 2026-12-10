@@ -395,3 +395,52 @@ fn read_sub_folders_internal(
         .map(|f| f.into_path())
         .collect())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use rari_types::globals::content_root;
+
+    use super::*;
+
+    /// Doc tree in the test content root, removed on drop.
+    struct Fixture(PathBuf);
+
+    impl Fixture {
+        fn new(folder: &str, files: &[(&str, &str)]) -> Self {
+            let root = content_root().join("en-us").join(folder);
+            for (rel, frontmatter) in files {
+                let path = root.join(rel).join("index.md");
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, format!("---\n{frontmatter}\n---\n")).unwrap();
+            }
+            Self(root)
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn unreadable_sub_page_fails_or_is_skipped() {
+        let _fixture = Fixture::new(
+            "web/sub_pages_test",
+            &[
+                ("", "title: Root\nslug: Web/Sub_pages_test"),
+                ("good", "title: Good\nslug: Web/Sub_pages_test/Good"),
+                ("broken", ": [broken"),
+            ],
+        );
+        let url = "/en-US/docs/Web/Sub_pages_test";
+
+        assert!(get_sub_pages(url, None, SubPagesSorter::Slug).is_err());
+
+        let pages = get_sub_pages_skipping_errors(url, None, SubPagesSorter::Slug).unwrap();
+        let slugs: Vec<_> = pages.iter().map(|page| page.slug()).collect();
+        assert_eq!(slugs, ["Web/Sub_pages_test/Good"]);
+    }
+}
