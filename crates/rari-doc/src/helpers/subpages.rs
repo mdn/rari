@@ -341,7 +341,7 @@ pub(crate) fn get_sub_pages_skipping_errors(
         .filter_map(|p| {
             Page::read(&p, Some(locale))
                 .inspect_err(|e| {
-                    tracing::warn!(parent: None, "skipping unreadable page {}: {e}", p.display())
+                    tracing::error!(parent: None, "skipping unreadable page {}: {e}", p.display())
                 })
                 .ok()
         })
