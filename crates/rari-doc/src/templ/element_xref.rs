@@ -110,6 +110,14 @@ fn build_family_index(family: ElementFamily) -> FamilyIndex {
         };
         index_one(&mut index, sub_slug, page.slug());
     }
+    if index.paths.is_empty() {
+        // E.g. the root redirects elsewhere, so no slug has the expected prefix.
+        tracing::warn!(
+            parent: None,
+            "{family:?} element index is empty: no pages below {root} with slug prefix {}",
+            family.slug_prefix()
+        );
+    }
     index
 }
 
