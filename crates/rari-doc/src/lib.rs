@@ -36,6 +36,7 @@
 //! by the `rari_doc` crate. The build pipeline is designed to efficiently process these pages,
 //! handling tasks such as reading from source files, applying templates, managing translations,
 //! and generating the final output.
+pub mod allowed_broken_links;
 pub mod baseline;
 pub mod build;
 pub mod cached_readers;

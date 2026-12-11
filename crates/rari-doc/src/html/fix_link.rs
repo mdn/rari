@@ -3,9 +3,11 @@ use std::borrow::Cow;
 use lol_html::HandlerResult;
 use lol_html::html_content::Element;
 use rari_types::fm_types::PageType;
+use rari_types::globals::content_root;
 use rari_types::locale::{Locale, default_locale};
 use rari_utils::concat_strs;
 
+use crate::allowed_broken_links::{is_allowed, record_reference};
 use crate::helpers::l10n::l10n_json_data;
 use crate::issues::get_issue_counter;
 use crate::pages::page::{Page, PageLike};
@@ -132,6 +134,11 @@ pub fn handle_internal_link(
         } else {
             false
         };
+    let allowed = remove_href && is_allowed(resolved_href_no_hash);
+    // Only references from content keep an entry from being pruned.
+    if allowed && page.full_path().starts_with(content_root()) {
+        record_reference(resolved_href_no_hash);
+    }
 
     if !remove_href && en_us_fallback {
         let class = el.get_attribute("class").unwrap_or_default();
@@ -153,7 +160,7 @@ pub fn handle_internal_link(
         } else {
             resolved_href.as_ref()
         };
-        if (original_href != resolved_href || remove_href) && !en_us_fallback {
+        if (original_href != resolved_href || remove_href) && !en_us_fallback && !allowed {
             if let Some(pos) = el.get_attribute("data-sourcepos") {
                 if let Some((start, end)) = pos.split_once('-')
                     && let Some((line, col)) = start.split_once(':')

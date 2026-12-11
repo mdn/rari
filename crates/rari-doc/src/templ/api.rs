@@ -5,6 +5,7 @@ use rari_md::anchor::anchorize;
 use rari_types::globals::{deny_warnings, settings};
 use rari_types::locale::Locale;
 
+use crate::allowed_broken_links::{is_allowed, record_macro_reference};
 use crate::error::DocError;
 use crate::html::links::{LinkFlags, render_link_via_page};
 use crate::issues::get_issue_counter;
@@ -80,8 +81,13 @@ impl RariApi {
                 && !matches!(warn, LinkWarn::No)
                 && Page::is_category_available(*category)
             {
-                let ic = get_issue_counter();
-                tracing::warn!(source = "templ-broken-link", ic = ic, url = url);
+                if is_allowed(url) {
+                    // Callers may fail without emitting a link that `fix_link` would record.
+                    record_macro_reference(url);
+                } else {
+                    let ic = get_issue_counter();
+                    tracing::warn!(source = "templ-broken-link", ic = ic, url = url);
+                }
             }
         })
     }
