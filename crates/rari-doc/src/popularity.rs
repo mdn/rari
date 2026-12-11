@@ -38,6 +38,10 @@ static REDIRECTS_REVERSED: LazyLock<HashMap<String, Vec<String>>> = LazyLock::ne
             .or_default()
             .push(from.clone());
     }
+    // Sum order affects the float result, and `REDIRECTS` iteration order is randomized.
+    for sources in reversed.values_mut() {
+        sources.sort_unstable();
+    }
     reversed
 });
 

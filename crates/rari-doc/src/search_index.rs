@@ -44,7 +44,10 @@ pub fn build_search_index(docs: &[Page]) -> Result<(), DocError> {
     for (locale, mut index) in all_indices.into_iter() {
         if !index.is_empty() {
             index.sort_by(|(da, a), (db, b)| match b.partial_cmp(a) {
-                None | Some(Ordering::Equal) => da.title().cmp(db.title()),
+                None | Some(Ordering::Equal) => da
+                    .title()
+                    .cmp(db.title())
+                    .then_with(|| da.url().cmp(db.url())),
                 Some(ord) => ord,
             });
             let out = index

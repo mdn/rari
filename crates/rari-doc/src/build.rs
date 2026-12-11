@@ -195,7 +195,8 @@ pub fn build_top_level_meta(locale_meta: Vec<JsonDocMetadata>) -> Result<(), Doc
                 map
             });
 
-    for (locale, meta) in locale_meta_map {
+    for (locale, mut meta) in locale_meta_map {
+        meta.sort_by(|a, b| a.mdn_url.cmp(&b.mdn_url));
         let meta_out_file = build_out_root()?
             .join(locale.as_folder_str())
             .join("metadata.json");
@@ -299,7 +300,12 @@ pub fn build_blog_pages<'a>() -> Result<Vec<SitemapMeta<'a>>, DocError> {
             }
         })
         .cloned()
-        .sorted_by(|a, b| a.meta.date.cmp(&b.meta.date).reverse())
+        .sorted_by(|a, b| {
+            b.meta
+                .date
+                .cmp(&a.meta.date)
+                .then_with(|| a.meta.slug.cmp(&b.meta.slug))
+        })
         .collect();
     create_rss(&rss_file, sorted_posts.as_slice(), base_url())?;
 
