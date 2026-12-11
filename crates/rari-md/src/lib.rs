@@ -200,6 +200,14 @@ pub fn m2h_internal(
     let root = parse_document(&arena, input, &options);
 
     iter_nodes(root, &|node| {
+        if let NodeValue::CodeBlock(code_block) = &mut node.data.borrow_mut().value {
+            let language_end = code_block
+                .info
+                .find(|character: char| character.is_ascii_whitespace())
+                .unwrap_or(code_block.info.len());
+            code_block.info[..language_end].make_ascii_lowercase();
+        }
+
         let (dl, templs_p, empty_p) = match node.data.borrow().value {
             NodeValue::List(_) => (is_dl(node), false, false),
             NodeValue::Paragraph => (false, is_escaped_templ_p(node), is_empty_p(node)),
@@ -243,6 +251,18 @@ mod test {
             out,
             "<p data-sourcepos=\"1:1-1:10\"><code data-sourcepos=\"1:1-1:10\">&lt;select&gt;</code></p>\n"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn code_fence_language_is_case_insensitive() -> Result<(), anyhow::Error> {
+        let suffix = " hidden live-sample___ExampleName\nconst n = 1;\n```";
+        let lowercase = m2h(&format!("```javascript{suffix}"), Locale::Es)?;
+        assert!(lowercase.contains("brush: javascript hidden live-sample___ExampleName"));
+        for language in ["JavaScript", "JAVASCRIPT"] {
+            let actual = m2h(&format!("```{language}{suffix}"), Locale::Es)?;
+            assert_eq!(actual, lowercase);
+        }
         Ok(())
     }
 
