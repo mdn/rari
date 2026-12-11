@@ -1,13 +1,16 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use rari_templ_func::rari_f;
+use rari_types::bcd::BcdFeature;
 use rari_types::fm_types::PageType;
 use rari_types::globals::data_dir;
+use rari_types::locale::Locale;
 
 use crate::error::DocError;
 use crate::helpers::subpages::{SubPagesSorter, get_sub_pages};
 use crate::issues::get_issue_counter;
+use crate::pages::json::CompatBreadcrumb;
 use crate::pages::page::{Page, PageLike};
 
 #[rari_f(register = "crate::Templ")]
@@ -60,6 +63,87 @@ static BCD_KEYS: LazyLock<Option<HashSet<String>>> = LazyLock::new(|| {
     }
 });
 
+static BCD_FEATURES: LazyLock<HashMap<String, BcdFeature>> = LazyLock::new(|| {
+    let path = data_dir().join("@mdn/browser-compat-data/bcd_features.json");
+    std::fs::read_to_string(path)
+        .map_err(DocError::from)
+        .and_then(|data| Ok(serde_json::from_str(&data)?))
+        .unwrap_or_else(|error| {
+            tracing::error!("Failed to load BCD features: {error}");
+            HashMap::new()
+        })
+});
+
+/// Breadcrumb segments for `query`, skipping its first `skip` key parts.
+pub(crate) fn compat_breadcrumbs(
+    query: &str,
+    skip: usize,
+    locale: Locale,
+    page_url: &str,
+) -> Vec<CompatBreadcrumb> {
+    breadcrumbs(query, skip, page_url, &BCD_FEATURES, |url| {
+        Page::from_url_with_locale_and_fallback(url, locale)
+            .ok()
+            .map(|page| page.url().to_string())
+    })
+}
+
+/// Number of leading key parts shared by all `queries`, always leaving each query its last part.
+pub(crate) fn common_parent_parts<'a>(queries: impl IntoIterator<Item = &'a str>) -> usize {
+    let mut queries = queries.into_iter();
+    let Some(first) = queries.next() else {
+        return 0;
+    };
+    let mut common: Vec<&str> = first.split('.').collect();
+    let mut max = common.len() - 1;
+    for query in queries {
+        let parts: Vec<&str> = query.split('.').collect();
+        let shared = common
+            .iter()
+            .zip(&parts)
+            .take_while(|(a, b)| a == b)
+            .count();
+        common.truncate(shared);
+        max = max.min(parts.len() - 1);
+    }
+    common.len().min(max)
+}
+
+fn breadcrumbs(
+    query: &str,
+    skip: usize,
+    page_url: &str,
+    features: &HashMap<String, BcdFeature>,
+    resolve: impl Fn(&str) -> Option<String>,
+) -> Vec<CompatBreadcrumb> {
+    let parts: Vec<&str> = query.split('.').collect();
+    (skip..parts.len())
+        .map(|i| {
+            let feature = features.get(&parts[..=i].join("."));
+            let html = feature
+                .and_then(|feature| feature.description.clone())
+                .unwrap_or_else(|| format!("<code>{}</code>", html_escape::encode_text(parts[i])));
+            let url = feature
+                .and_then(|feature| feature.mdn_url.as_deref())
+                .and_then(|mdn_url| feature_url(mdn_url, &resolve))
+                .filter(|url| url != page_url);
+            CompatBreadcrumb { html, url }
+        })
+        .collect()
+}
+
+/// Maps a BCD `mdn_url` to the URL of an existing page, preferring the locale `resolve` is bound to.
+fn feature_url(mdn_url: &str, resolve: impl Fn(&str) -> Option<String>) -> Option<String> {
+    let path = mdn_url.strip_prefix("https://developer.mozilla.org")?;
+    let (path, fragment) = path.split_once('#').unwrap_or((path, ""));
+    let url = resolve(&format!("/{}{path}", Locale::default().as_url_str()))?;
+    Some(if fragment.is_empty() {
+        url
+    } else {
+        format!("{url}#{fragment}")
+    })
+}
+
 fn compat_internal(browser_compat: &[impl AsRef<str>]) -> String {
     if browser_compat.is_empty() {
         return String::new();
@@ -96,9 +180,14 @@ If you're able to see this, something went wrong on this page.
 
 #[cfg(test)]
 mod test {
-    use rari_types::RariEnv;
+    use std::collections::HashMap;
 
+    use rari_types::RariEnv;
+    use rari_types::bcd::BcdFeature;
+
+    use super::{breadcrumbs, common_parent_parts, feature_url};
     use crate::error::DocError;
+    use crate::pages::json::CompatBreadcrumb;
     use crate::templ::render::{Rendered, decode_ref, render};
 
     #[test]
@@ -232,5 +321,213 @@ If you're able to see this, something went wrong on this page.
         let out = decode_ref(&content, &templs, None)?;
         assert_eq!(out, exp);
         Ok(())
+    }
+
+    #[test]
+    fn test_feature_url() {
+        struct Case {
+            name: &'static str,
+            mdn_url: &'static str,
+            expected: Option<&'static str>,
+        }
+        // Stands in for a locale where only some pages are translated.
+        let resolve = |url: &str| match url {
+            "/en-US/docs/Web/API/XMLHttpRequest" => Some("/fr/docs/Web/API/XMLHttpRequest".into()),
+            "/en-US/docs/Web/API/Push_API" => Some("/en-US/docs/Web/API/Push_API".into()),
+            _ => None,
+        };
+        let cases = [
+            Case {
+                name: "translated",
+                mdn_url: "https://developer.mozilla.org/docs/Web/API/XMLHttpRequest",
+                expected: Some("/fr/docs/Web/API/XMLHttpRequest"),
+            },
+            Case {
+                name: "fallback",
+                mdn_url: "https://developer.mozilla.org/docs/Web/API/Push_API",
+                expected: Some("/en-US/docs/Web/API/Push_API"),
+            },
+            Case {
+                name: "fragment",
+                mdn_url: "https://developer.mozilla.org/docs/Web/API/Push_API#x",
+                expected: Some("/en-US/docs/Web/API/Push_API#x"),
+            },
+            Case {
+                name: "missing page",
+                mdn_url: "https://developer.mozilla.org/docs/Web/API/Nope",
+                expected: None,
+            },
+            Case {
+                name: "foreign origin",
+                mdn_url: "https://example.com/docs/Web/API/Push_API",
+                expected: None,
+            },
+        ];
+        for Case {
+            name,
+            mdn_url,
+            expected,
+        } in cases
+        {
+            assert_eq!(feature_url(mdn_url, resolve).as_deref(), expected, "{name}");
+        }
+    }
+
+    #[test]
+    fn test_common_parent_parts() {
+        struct Case {
+            name: &'static str,
+            queries: &'static [&'static str],
+            expected: usize,
+        }
+        let cases = [
+            Case {
+                name: "siblings share interface",
+                queries: &[
+                    "api.XMLHttpRequest.load_event",
+                    "api.XMLHttpRequest.abort_event",
+                ],
+                expected: 2,
+            },
+            Case {
+                name: "different interfaces",
+                queries: &[
+                    "api.XMLHttpRequest.load_event",
+                    "api.XMLHttpRequestUpload.load_event",
+                ],
+                expected: 1,
+            },
+            Case {
+                name: "parent and child keep last part",
+                queries: &["api.Sanitizer", "api.Sanitizer.get"],
+                expected: 1,
+            },
+            Case {
+                name: "nothing shared",
+                queries: &["api.Clipboard", "webextensions.api.clipboard"],
+                expected: 0,
+            },
+            Case {
+                name: "single query",
+                queries: &["api.PushEvent"],
+                expected: 1,
+            },
+            Case {
+                name: "single part",
+                queries: &["api"],
+                expected: 0,
+            },
+            Case {
+                name: "none",
+                queries: &[],
+                expected: 0,
+            },
+        ];
+        for Case {
+            name,
+            queries,
+            expected,
+        } in cases
+        {
+            assert_eq!(
+                common_parent_parts(queries.iter().copied()),
+                expected,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_breadcrumbs() {
+        struct Case {
+            name: &'static str,
+            query: &'static str,
+            skip: usize,
+            page_url: &'static str,
+            expected: &'static [(&'static str, Option<&'static str>)],
+        }
+        let feature = |description: Option<&str>, mdn_url: Option<&str>| BcdFeature {
+            description: description.map(String::from),
+            mdn_url: mdn_url.map(String::from),
+        };
+        let features: HashMap<String, BcdFeature> = [
+            (
+                "api.Push",
+                feature(
+                    None,
+                    Some("https://developer.mozilla.org/docs/Web/API/Push_API"),
+                ),
+            ),
+            (
+                "api.Push.event",
+                feature(
+                    Some("<code>push</code> event"),
+                    Some("https://developer.mozilla.org/docs/Web/API/Nope"),
+                ),
+            ),
+            ("api.Push.a<b", feature(None, None)),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
+        let resolve = |url: &str| (url == "/en-US/docs/Web/API/Push_API").then(|| url.to_string());
+        let cases = [
+            Case {
+                name: "description, url, and plain parts",
+                query: "api.Push.event",
+                skip: 0,
+                page_url: "/en-US/docs/Web/API/Other",
+                expected: &[
+                    ("<code>api</code>", None),
+                    ("<code>Push</code>", Some("/en-US/docs/Web/API/Push_API")),
+                    ("<code>push</code> event", None),
+                ],
+            },
+            Case {
+                name: "skip common parts",
+                query: "api.Push.event",
+                skip: 2,
+                page_url: "/en-US/docs/Web/API/Other",
+                expected: &[("<code>push</code> event", None)],
+            },
+            Case {
+                name: "url of the current page is omitted",
+                query: "api.Push.event",
+                skip: 1,
+                page_url: "/en-US/docs/Web/API/Push_API",
+                expected: &[
+                    ("<code>Push</code>", None),
+                    ("<code>push</code> event", None),
+                ],
+            },
+            Case {
+                name: "escaped",
+                query: "api.Push.a<b",
+                skip: 2,
+                page_url: "/en-US/docs/Web/API/Other",
+                expected: &[("<code>a&lt;b</code>", None)],
+            },
+        ];
+        for Case {
+            name,
+            query,
+            skip,
+            page_url,
+            expected,
+        } in cases
+        {
+            let expected: Vec<CompatBreadcrumb> = expected
+                .iter()
+                .map(|(html, url)| CompatBreadcrumb {
+                    html: html.to_string(),
+                    url: url.map(String::from),
+                })
+                .collect();
+            assert_eq!(
+                breadcrumbs(query, skip, page_url, &features, resolve),
+                expected,
+                "{name}"
+            );
+        }
     }
 }
