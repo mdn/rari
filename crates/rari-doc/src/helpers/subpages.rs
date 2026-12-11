@@ -308,6 +308,42 @@ pub fn get_sub_pages(
     depth: Option<usize>,
     sorter: SubPagesSorter,
 ) -> Result<Vec<Page>, DocError> {
+    let (paths, locale) = sub_page_paths(url, depth)?;
+    let mut sub_pages = paths
+        .into_iter()
+        .map(|p| Page::read(p, Some(locale)))
+        .collect::<Result<Vec<_>, DocError>>()?;
+    sub_pages.sort_by(sorter.sorter());
+    Ok(sub_pages)
+}
+
+/// Like [`get_sub_pages`], but skips (and logs) sub pages that fail to read,
+/// so one broken page doesn't prevent building an index over the rest.
+///
+/// Skips are logged without a parent span, so they aren't reported as flaws
+/// of whichever page triggered the index build.
+pub(crate) fn get_sub_pages_skipping_errors(
+    url: &str,
+    depth: Option<usize>,
+    sorter: SubPagesSorter,
+) -> Result<Vec<Page>, DocError> {
+    let (paths, locale) = sub_page_paths(url, depth)?;
+    let mut sub_pages = paths
+        .into_iter()
+        .filter_map(|p| {
+            Page::read(&p, Some(locale))
+                .inspect_err(|e| {
+                    tracing::error!(parent: None, "skipping unreadable page {}: {e}", p.display())
+                })
+                .ok()
+        })
+        .collect::<Vec<_>>();
+    sub_pages.sort_by(sorter.sorter());
+    Ok(sub_pages)
+}
+
+/// Paths of the pages below `url` (excluding the page itself) and its locale.
+fn sub_page_paths(url: &str, depth: Option<usize>) -> Result<(Vec<PathBuf>, Locale), DocError> {
     let redirect = resolve_redirect(url);
     let url = match redirect.as_ref() {
         Some(redirect) if deny_warnings() => {
@@ -321,18 +357,12 @@ pub fn get_sub_pages(
     };
     let doc = Page::from_url_with_fallback(url)?;
     let full_path = doc.full_path();
-    if let Some(folder) = full_path.parent() {
-        let sub_folders = read_sub_folders(folder.to_path_buf(), depth)?;
-
-        let mut sub_pages = sub_folders
-            .iter()
-            .filter(|f| f.as_path() != full_path)
-            .map(|p| Page::read(p, Some(doc.locale())))
-            .collect::<Result<Vec<_>, DocError>>()?;
-        sub_pages.sort_by(sorter.sorter());
-        return Ok(sub_pages);
-    }
-    Ok(vec![])
+    let mut paths = match full_path.parent() {
+        Some(folder) => read_sub_folders(folder.to_path_buf(), depth)?,
+        None => vec![],
+    };
+    paths.retain(|p| p.as_path() != full_path);
+    Ok((paths, doc.locale()))
 }
 
 fn read_sub_folders(folder: PathBuf, depth: Option<usize>) -> Result<Vec<PathBuf>, ignore::Error> {
@@ -356,4 +386,53 @@ fn read_sub_folders_internal(
         .filter(|f| f.file_type().map(|ft| ft.is_file()).unwrap_or(false))
         .map(|f| f.into_path())
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use rari_types::globals::content_root;
+
+    use super::*;
+
+    /// Doc tree in the test content root, removed on drop.
+    struct Fixture(PathBuf);
+
+    impl Fixture {
+        fn new(folder: &str, files: &[(&str, &str)]) -> Self {
+            let root = content_root().join("en-us").join(folder);
+            for (rel, frontmatter) in files {
+                let path = root.join(rel).join("index.md");
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, format!("---\n{frontmatter}\n---\n")).unwrap();
+            }
+            Self(root)
+        }
+    }
+
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn unreadable_sub_page_fails_or_is_skipped() {
+        let _fixture = Fixture::new(
+            "web/sub_pages_test",
+            &[
+                ("", "title: Root\nslug: Web/Sub_pages_test"),
+                ("good", "title: Good\nslug: Web/Sub_pages_test/Good"),
+                ("broken", ": [broken"),
+            ],
+        );
+        let url = "/en-US/docs/Web/Sub_pages_test";
+
+        assert!(get_sub_pages(url, None, SubPagesSorter::Slug).is_err());
+
+        let pages = get_sub_pages_skipping_errors(url, None, SubPagesSorter::Slug).unwrap();
+        let slugs: Vec<_> = pages.iter().map(|page| page.slug()).collect();
+        assert_eq!(slugs, ["Web/Sub_pages_test/Good"]);
+    }
 }
