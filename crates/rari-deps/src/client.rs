@@ -6,10 +6,15 @@ use crate::error::DepsError;
 
 pub fn get(url: impl AsRef<str>) -> Result<Response, DepsError> {
     let url = Url::parse(url.as_ref())?;
-    let mut req_builder = reqwest::blocking::ClientBuilder::new()
-        .user_agent("mdn/rari")
-        .build()?
-        .get(url.as_ref());
+    let client_builder = reqwest::blocking::ClientBuilder::new().user_agent("mdn/rari");
+    // Keep working on Linux systems without a CA bundle (e.g. slim container images).
+    #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+    let client_builder = client_builder.tls_certs_merge(
+        webpki_root_certs::TLS_SERVER_ROOT_CERTS
+            .iter()
+            .filter_map(|cert| reqwest::Certificate::from_der(cert).ok()),
+    );
+    let mut req_builder = client_builder.build()?.get(url.as_ref());
 
     // check if the URL's host is api.github.com
     if url.host_str() == Some("api.github.com") {
