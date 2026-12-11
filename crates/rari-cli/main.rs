@@ -89,6 +89,8 @@ enum Commands {
     /// Collect the git history.
     GitHistory,
     /// Self-update rari (caution if installed from npm)
+    // `--version` selects the target release here, so drop the propagated version flag.
+    #[command(disable_version_flag = true)]
     Update(UpdateArgs),
     /// Export json schema.
     ExportSchema(ExportSchemaArgs),
