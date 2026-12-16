@@ -18,14 +18,17 @@
 //! family never differ by case alone.
 
 use std::collections::HashMap;
-use std::sync::LazyLock;
+use std::path::PathBuf;
 
 use rari_types::fm_types::PageType;
+use rari_types::globals::content_root;
 use rari_types::locale::Locale;
 
+use super::ReferenceIndex;
 use crate::error::DocError;
 use crate::helpers::subpages::{SubPagesSorter, get_sub_pages_skipping_errors};
 use crate::pages::page::PageLike;
+use crate::resolve::url_to_folder_path;
 use crate::templ::api::RariApi;
 
 #[derive(Clone, Copy, Debug)]
@@ -78,26 +81,39 @@ impl ElementIndex {
     }
 }
 
-static ELEMENT_INDEX: LazyLock<ElementIndex> = LazyLock::new(build_index);
+static ELEMENT_INDEX: ReferenceIndex<ElementIndex> = ReferenceIndex::new();
 
-fn build_index() -> ElementIndex {
-    ElementIndex {
-        html: build_family_index(ElementFamily::Html),
-        svg: build_family_index(ElementFamily::Svg),
-        mathml: build_family_index(ElementFamily::Mathml),
-    }
+/// Never fails, so that unresolved names still fall back to the default slug.
+fn build_index() -> Result<(ElementIndex, Vec<PathBuf>), DocError> {
+    let mut skipped = Vec::new();
+    let index = ElementIndex {
+        html: build_family_index(ElementFamily::Html, &mut skipped),
+        svg: build_family_index(ElementFamily::Svg, &mut skipped),
+        mathml: build_family_index(ElementFamily::Mathml, &mut skipped),
+    };
+    Ok((index, skipped))
 }
 
-fn build_family_index(family: ElementFamily) -> FamilyIndex {
-    let root = format!("/en-US/docs/{}", family.slug_prefix().trim_end_matches('/'));
-    // Don't panic: that would poison `ELEMENT_INDEX` until restart, and
-    // unresolved names still fall back to the default slug.
+/// Adds the paths of the pages that could not be read to `skipped`: pages
+/// below the family root, or the root itself.
+fn build_family_index(family: ElementFamily, skipped: &mut Vec<PathBuf>) -> FamilyIndex {
+    let root_slug = family.slug_prefix().trim_end_matches('/');
+    let root = format!("/en-US/docs/{root_slug}");
     let pages = match get_sub_pages_skipping_errors(&root, None, SubPagesSorter::Slug) {
-        Ok((pages, _complete)) => pages,
+        Ok((pages, skipped_pages)) => {
+            skipped.extend(skipped_pages);
+            pages
+        }
         Err(e) => {
             tracing::error!(
                 parent: None,
                 "failed to build {family:?} element index from {root}: {e}"
+            );
+            skipped.push(
+                content_root()
+                    .join(Locale::EnUs.as_folder_str())
+                    .join(url_to_folder_path(root_slug))
+                    .join("index.md"),
             );
             return FamilyIndex::default();
         }
@@ -142,8 +158,9 @@ fn insert_leaf(index: &mut FamilyIndex, name: &str, slug: &str) {
     }
 }
 
-fn resolve_element_slug(family: ElementFamily, name: &str) -> Option<&'static str> {
-    resolve_from_index(ELEMENT_INDEX.family(family), name)
+fn resolve_element_slug(family: ElementFamily, name: &str) -> Option<String> {
+    let index = ELEMENT_INDEX.get_or_build(build_index).ok()?;
+    resolve_from_index(index.family(family), name).map(str::to_string)
 }
 
 fn resolve_from_index<'a>(index: &'a FamilyIndex, name: &str) -> Option<&'a str> {
@@ -175,7 +192,7 @@ pub(crate) fn link_element(
 ) -> Result<String, DocError> {
     let (element_name, inline_anchor) = split_inline_anchor(element_name);
     let fallback_slug = format!("{}{element_name}", family.slug_prefix());
-    let slug = resolve_element_slug(family, element_name).unwrap_or(&fallback_slug);
+    let slug = resolve_element_slug(family, element_name).unwrap_or(fallback_slug);
     let mut url = format!("/{}/docs/{slug}", locale.as_url_str());
     if let Some(anchor) = anchor.or(inline_anchor) {
         if !anchor.starts_with('#') {
@@ -321,8 +338,13 @@ mod tests {
 
     /// The test content root has no MathML pages.
     #[test]
-    fn missing_family_root_yields_empty_index() {
-        let index = build_family_index(ElementFamily::Mathml);
+    fn missing_family_root_yields_empty_index_and_is_skipped() {
+        let mut skipped = Vec::new();
+        let index = build_family_index(ElementFamily::Mathml, &mut skipped);
+        assert_eq!(
+            skipped,
+            [content_root().join("en-us/web/mathml/reference/element/index.md")]
+        );
         assert!(index.paths.is_empty());
         assert!(index.leaves.is_empty());
     }
