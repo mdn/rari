@@ -126,6 +126,16 @@ pub struct SyntaxLine {
     pub heading_url: Option<String>,
 }
 
+impl SyntaxLine {
+    fn parse(&self) -> Result<Node, SyntaxError> {
+        parse(&self.syntax).map_err(|source| SyntaxError::ParseError {
+            name: self.name.clone(),
+            syntax: self.syntax.clone(),
+            source,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Syntax {
     pub syntax: String,
@@ -306,7 +316,7 @@ impl SyntaxRenderer<'_> {
             )?,
         }
 
-        let ast = parse(&syntax.syntax)?;
+        let ast = syntax.parse()?;
 
         match ast {
             Node::Group(ref group) if group.combinator == CombinatorType::Space => {
@@ -801,10 +811,10 @@ fn get_nodes_for_syntaxes(
         if syntax.syntax.is_empty() {
             continue;
         }
-        let ast = parse(&syntax.syntax);
+        let ast = syntax.parse()?;
 
         walk(
-            &ast?,
+            &ast,
             &WalkOptions::<Vec<Constituent>> {
                 enter: |node: &Node, context: &mut Vec<Constituent>| {
                     if !should_skip_expansion(node.str_name())
@@ -984,6 +994,26 @@ mod test {
         )?;
         assert_eq!(result, expected);
         Ok(())
+    }
+
+    #[test]
+    fn test_render_parse_error_names_syntax() {
+        let result = render_formal_syntax(
+            SyntaxInput::SyntaxString("<foo> = <length>{1, 4}"),
+            None,
+            "en-US",
+            "/en-US/docs/Web/CSS/Guides/Values_and_units/Value_definition_syntax",
+            &TOOLTIPS,
+            None,
+            Default::default(),
+        );
+        assert_eq!(
+            result.map_err(|e| e.to_string()),
+            Err(
+                "Failed to parse syntax of <foo> (`<length>{1, 4}`): Parse error: Expected number"
+                    .to_string()
+            )
+        );
     }
 
     /// `<angle>` is documented, `<zero>` is not.

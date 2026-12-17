@@ -14,6 +14,12 @@ pub enum SyntaxDefinitionError {
     ParseErrorExpectedFunction,
     #[error("Parse error: Expected keyword")]
     ParseErrorExpectedKeyword,
+    #[error("Parse error: Expected number")]
+    ParseErrorExpectedNumber,
     #[error("Parse error: Unexpected input")]
     ParseErrorUnexpectedInput,
+    #[error("Parse error: Unexpected combinator")]
+    ParseErrorUnexpectedCombinator,
+    #[error("Parse error: Mismatched units in range")]
+    ParseErrorMismatchedUnits,
 }

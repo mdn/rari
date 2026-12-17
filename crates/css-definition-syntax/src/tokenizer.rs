@@ -67,9 +67,4 @@ impl Tokenizer {
             '\0'
         }
     }
-
-    pub fn error(&self, message: &str) {
-        eprintln!("Tokenizer error: {message}");
-        panic!("Tokenizer error: {message}");
-    }
 }

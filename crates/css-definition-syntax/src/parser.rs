@@ -246,29 +246,27 @@ fn scan_number(tokenizer: &mut Tokenizer) -> String {
         .skip(tokenizer.pos)
         .position(|c| !c.is_ascii_digit())
         .map(|pos| pos + tokenizer.pos)
-        .unwrap_or_else(|| {
-            tokenizer.pos = tokenizer.str.len();
-            tokenizer.error("Expect a number");
-            tokenizer.str.len()
-        });
+        .unwrap_or(tokenizer.str.len());
 
     tokenizer.substring_to_pos(end)
 }
 
-fn scan_string(tokenizer: &mut Tokenizer) -> String {
+fn scan_string(tokenizer: &mut Tokenizer) -> Result<String, SyntaxDefinitionError> {
     let end = tokenizer
         .str
         .iter()
         .skip(tokenizer.pos + 1)
         .position(|c| *c == '\'')
         .map(|pos| pos + tokenizer.pos)
-        .unwrap_or_else(|| {
-            tokenizer.pos = tokenizer.str.len();
-            tokenizer.error("Expect an apostrophe");
-            0
-        });
+        .ok_or(SyntaxDefinitionError::ParseErrorExpected('\''))?;
 
-    tokenizer.substring_to_pos(end + 2)
+    Ok(tokenizer.substring_to_pos(end + 2))
+}
+
+fn scan_u32(tokenizer: &mut Tokenizer) -> Result<u32, SyntaxDefinitionError> {
+    scan_number(tokenizer)
+        .parse()
+        .map_err(|_| SyntaxDefinitionError::ParseErrorExpectedNumber)
 }
 
 pub struct MultiplierRange {
@@ -282,12 +280,12 @@ fn read_multiplier_range(
     tokenizer: &mut Tokenizer,
 ) -> Result<MultiplierRange, SyntaxDefinitionError> {
     tokenizer.eat(LEFT_CURLY_BRACKET)?;
-    let min = scan_number(tokenizer).parse::<u32>().unwrap();
+    let min = scan_u32(tokenizer)?;
 
     let max = if tokenizer.char_code() == COMMA {
         tokenizer.pos += 1;
         if tokenizer.char_code() != RIGHT_CURLY_BRACKET {
-            scan_number(tokenizer).parse::<u32>().unwrap()
+            scan_u32(tokenizer)?
         } else {
             0
         }
@@ -468,7 +466,7 @@ fn read_type_range(tokenizer: &mut Tokenizer) -> Result<Node, SyntaxDefinitionEr
     };
 
     if min_unit.is_some() && max_unit.is_some() && min_unit != max_unit {
-        tokenizer.error("Mismatched units in range");
+        return Err(SyntaxDefinitionError::ParseErrorMismatchedUnits);
     }
 
     tokenizer.eat(RIGHT_SQUARE_BRACKET)?;
@@ -490,14 +488,17 @@ fn read_type(tokenizer: &mut Tokenizer) -> Result<Node, SyntaxDefinitionError> {
         tokenizer.eat(RIGHT_SQUARE_BRACKET)?;
         tokenizer.eat(GREATER_THAN_SIGN)?;
 
+        let term = if let [_] = implicit_group.terms.as_slice()
+            && let Some(term) = implicit_group.terms.pop()
+        {
+            term
+        } else {
+            Node::Group(implicit_group)
+        };
         return maybe_multiplied(
             tokenizer,
             Node::BooleanExpr(BooleanExpr {
-                term: Box::new(if implicit_group.terms.len() == 1 {
-                    implicit_group.terms.pop().unwrap()
-                } else {
-                    Node::Group(implicit_group)
-                }),
+                term: Box::new(term),
             }),
         );
     }
@@ -606,7 +607,6 @@ fn read_implicit_group(
     tokenizer: &mut Tokenizer,
     stop_char: Option<char>,
 ) -> Result<Group, SyntaxDefinitionError> {
-    let mut prev_token_pos = tokenizer.pos;
     let mut combinators = HashSet::new();
     let mut terms = vec![];
 
@@ -616,10 +616,7 @@ fn read_implicit_group(
             (
                 Node::Combinator(Combinator { value: _ }),
                 Some(Node::Combinator(Combinator { value: _ })) | None,
-            ) => {
-                tokenizer.pos = prev_token_pos;
-                tokenizer.error("Unexpected combinator");
-            }
+            ) => return Err(SyntaxDefinitionError::ParseErrorUnexpectedCombinator),
             (Node::Combinator(Combinator { value }), _) => {
                 combinators.insert(*value);
             }
@@ -632,12 +629,10 @@ fn read_implicit_group(
             }
         }
         terms.push(token);
-        prev_token_pos = tokenizer.pos;
     }
 
     if let Some(Node::Combinator(Combinator { value: _ })) = terms.last() {
-        tokenizer.pos = prev_token_pos;
-        tokenizer.error("Unexpected combinator");
+        return Err(SyntaxDefinitionError::ParseErrorUnexpectedCombinator);
     }
     let (terms, combinator) = regroup_terms(terms, combinators);
     Ok(Group {
@@ -714,7 +709,7 @@ fn peek(
             Some(Node::Comma)
         }
         APOSTROPHE => {
-            let value = scan_string(tokenizer);
+            let value = scan_string(tokenizer)?;
             Some(maybe_multiplied(
                 tokenizer,
                 Node::String(StringNode { value }),
@@ -760,18 +755,18 @@ pub fn parse(source: &str) -> Result<Node, SyntaxDefinitionError> {
         return Err(SyntaxDefinitionError::ParseErrorUnexpectedInput);
     }
 
-    Ok(
-        if matches!(result.terms.as_slice(), &[Node::Group(_)]) && result.terms.len() == 1 {
-            result.terms.pop().unwrap()
-        } else {
-            Node::Group(result)
-        },
-    )
+    if let [Node::Group(_)] = result.terms.as_slice()
+        && let Some(group) = result.terms.pop()
+    {
+        return Ok(group);
+    }
+    Ok(Node::Group(result))
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::generate;
 
     #[test]
     fn test_scan_spaces() {
@@ -783,7 +778,7 @@ mod test {
     #[test]
     fn test_scan_string() {
         let mut tokenizer = Tokenizer::new("hello' 123 'foo'");
-        let result = scan_string(&mut tokenizer);
+        let result = scan_string(&mut tokenizer).unwrap();
         assert_eq!(result, "hello'");
     }
 
@@ -1246,5 +1241,158 @@ mod test {
             })
         );
         Ok(())
+    }
+
+    #[test]
+    fn test_parse_malformed() {
+        struct Case {
+            name: &'static str,
+            input: &'static str,
+            expected: &'static str,
+        }
+        let cases = [
+            Case {
+                name: "missing multiplier min",
+                input: "<length>{,4}",
+                expected: "Parse error: Expected number",
+            },
+            Case {
+                name: "empty multiplier",
+                input: "<length>{}",
+                expected: "Parse error: Expected number",
+            },
+            Case {
+                name: "multiplier overflow",
+                input: "<length>{99999999999}",
+                expected: "Parse error: Expected number",
+            },
+            Case {
+                name: "unterminated multiplier",
+                input: "<length>{1",
+                expected: "Parse error: Expected }",
+            },
+            Case {
+                name: "unterminated string",
+                input: "'foo",
+                expected: "Parse error: Expected '",
+            },
+            Case {
+                name: "leading combinator",
+                input: "| foo",
+                expected: "Parse error: Unexpected combinator",
+            },
+            Case {
+                name: "double combinator",
+                input: "foo | | bar",
+                expected: "Parse error: Unexpected combinator",
+            },
+            Case {
+                name: "trailing combinator",
+                input: "foo |",
+                expected: "Parse error: Unexpected combinator",
+            },
+            Case {
+                name: "mismatched range units",
+                input: "<length [0px,10em]>",
+                expected: "Parse error: Mismatched units in range",
+            },
+        ];
+        for case in cases {
+            let actual = parse(case.input).map_err(|e| e.to_string());
+            assert_eq!(
+                actual.err().as_deref(),
+                Some(case.expected),
+                "{}: {}",
+                case.name,
+                case.input
+            );
+        }
+    }
+
+    /// Cases from https://github.com/w3c/strudy/pull/1420, which flags white space in or before multipliers.
+    #[test]
+    fn test_parse_multiplier_whitespace() {
+        struct Case {
+            name: &'static str,
+            input: &'static str,
+            expected_error: Option<&'static str>,
+        }
+        let cases = [
+            Case {
+                name: "space after comma",
+                input: "<length>{1, 4}",
+                expected_error: Some("Parse error: Expected number"),
+            },
+            Case {
+                name: "spaces within braces",
+                input: "<length>{ 2 }",
+                expected_error: Some("Parse error: Expected number"),
+            },
+            Case {
+                name: "space before braces",
+                input: "<length> {1,4}",
+                expected_error: Some("Parse error: Unexpected input"),
+            },
+            Case {
+                name: "space within hash multiplier",
+                input: "<length>#{1, 4}",
+                expected_error: Some("Parse error: Expected number"),
+            },
+            Case {
+                name: "space before hash multiplier",
+                input: "<length> #{1,4}",
+                expected_error: Some("Parse error: Unexpected input"),
+            },
+            Case {
+                name: "space between hash and braces",
+                input: "<length># {1,4}",
+                expected_error: Some("Parse error: Unexpected input"),
+            },
+            Case {
+                name: "tight hash multiplier",
+                input: "<length>#{1,4}",
+                expected_error: None,
+            },
+            Case {
+                name: "tight multiplier",
+                input: "<length>{1,4}",
+                expected_error: None,
+            },
+            Case {
+                name: "open-ended multiplier",
+                input: "<length>{2,}",
+                expected_error: None,
+            },
+            Case {
+                name: "single count",
+                input: "<length>{2}",
+                expected_error: None,
+            },
+            Case {
+                name: "literal braces",
+                input: "{ <declaration-list> }",
+                expected_error: None,
+            },
+            Case {
+                name: "literal braces starting with a digit",
+                input: "a { 1fr }",
+                expected_error: None,
+            },
+            Case {
+                name: "range then multiplier",
+                input: "<length [0,∞]>{1,2}",
+                expected_error: None,
+            },
+        ];
+        for case in cases {
+            let actual = parse(case.input)
+                .map_err(|e| e.to_string())
+                .and_then(|node| generate(&node, Default::default()).map_err(|e| e.to_string()));
+            let expected = match case.expected_error {
+                Some(error) => Err(error.to_string()),
+                None => Ok(case.input.to_string()),
+            };
+            assert_eq!(actual, expected, "{}: {}", case.name, case.input);
+        }
     }
 }
