@@ -90,7 +90,11 @@ fn reference_macros_survive_invalid_pages_and_retry_failed_initialization() {
 
         assert!(matches!(render(), Err(DocError::ReferenceIndexError(_))));
         write_doc(root.path(), &folder, tree);
-        assert!(matches!(render(), Err(DocError::ReferenceIndexError(_))));
+        let html = render().expect("a malformed child must not break the index");
+        assert!(
+            html.contains(&format!("href=\"/en-US/docs/{valid_slug}\"")),
+            "{name}: {html}"
+        );
         let page_path = root.path().join("en-us").join(name).join("index.md");
         fs::create_dir_all(page_path.parent().unwrap()).unwrap();
         fs::write(
@@ -99,14 +103,8 @@ fn reference_macros_survive_invalid_pages_and_retry_failed_initialization() {
         )
         .unwrap();
         let page = Page::read(&page_path, None).unwrap();
-        let error = page
-            .build()
-            .expect_err("a malformed reference page must fail the build");
-        assert!(
-            error
-                .to_string()
-                .contains("doesn't match its disk folder name")
-        );
+        page.build()
+            .expect("a malformed child must not fail pages using the macro");
         let Page::Doc(doc) = &page else {
             unreachable!()
         };
@@ -115,8 +113,8 @@ fn reference_macros_survive_invalid_pages_and_retry_failed_initialization() {
             args: vec![argument.to_string()],
         };
         assert!(
-            build_sidebar(&sidebar, doc).is_err(),
-            "{name}: sidebar errors must fail builds too"
+            build_sidebar(&sidebar, doc).is_ok(),
+            "{name}: a malformed child must not fail sidebars"
         );
 
         let broken_path = root
@@ -134,13 +132,6 @@ fn reference_macros_survive_invalid_pages_and_retry_failed_initialization() {
         ));
 
         write_doc(root.path(), &broken_folder, recovered_slug);
-        page.build()
-            .expect("correcting the child must allow building without restarting");
-        let html = render().unwrap();
-        assert!(
-            html.contains(&format!("href=\"/en-US/docs/{valid_slug}\"")),
-            "{name}: {html}"
-        );
         let (html, _) = invoke(
             &env,
             name,

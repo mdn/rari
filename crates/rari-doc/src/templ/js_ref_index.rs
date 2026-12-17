@@ -14,13 +14,14 @@
 //! PascalCase class references across content + translated-content.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use indexmap::IndexSet;
 
 use super::ReferenceIndex;
 use crate::error::DocError;
-use crate::helpers::subpages::{SubPagesSorter, get_sub_pages};
+use crate::helpers::subpages::{SubPagesSorter, get_sub_pages_skipping_errors};
 use crate::issues::get_issue_counter;
 use crate::pages::page::PageLike;
 
@@ -71,8 +72,8 @@ impl JsRefIndex {
 
 static JS_REF_INDEX: ReferenceIndex<JsRefIndex> = ReferenceIndex::new();
 
-fn build_index() -> Result<JsRefIndex, DocError> {
-    let pages = get_sub_pages(
+fn build_index() -> Result<(JsRefIndex, Vec<PathBuf>), DocError> {
+    let (pages, skipped) = get_sub_pages_skipping_errors(
         "/en-US/docs/Web/JavaScript/Reference",
         None,
         SubPagesSorter::Slug,
@@ -85,7 +86,7 @@ fn build_index() -> Result<JsRefIndex, DocError> {
         };
         index_one(&mut primary, sub_slug);
     }
-    Ok(JsRefIndex::from_primary(primary))
+    Ok((JsRefIndex::from_primary(primary), skipped))
 }
 
 /// Add the index entries (full sub-path, `Global_Objects/*` strip,

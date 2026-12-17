@@ -5,12 +5,13 @@
 //! (e.g. `Window/structuredClone`).
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use indexmap::IndexSet;
 
 use super::ReferenceIndex;
 use crate::error::DocError;
-use crate::helpers::subpages::{SubPagesSorter, get_sub_pages};
+use crate::helpers::subpages::{SubPagesSorter, get_sub_pages_skipping_errors};
 use crate::pages::page::PageLike;
 
 const WEB_API_PREFIX: &str = "Web/API/";
@@ -19,8 +20,9 @@ type ApiNameIndex = HashMap<String, IndexSet<String>>;
 
 static API_NAME_INDEX: ReferenceIndex<ApiNameIndex> = ReferenceIndex::new();
 
-fn build_index() -> Result<ApiNameIndex, DocError> {
-    let pages = get_sub_pages("/en-US/docs/Web/API", None, SubPagesSorter::Slug)?;
+fn build_index() -> Result<(ApiNameIndex, Vec<PathBuf>), DocError> {
+    let (pages, skipped) =
+        get_sub_pages_skipping_errors("/en-US/docs/Web/API", None, SubPagesSorter::Slug)?;
 
     let mut map = ApiNameIndex::new();
     for page in pages {
@@ -29,7 +31,7 @@ fn build_index() -> Result<ApiNameIndex, DocError> {
         };
         index_one(&mut map, sub_slug);
     }
-    Ok(map)
+    Ok((map, skipped))
 }
 
 /// Add the index entries (full key, plus optional `_static` and `Window/*`
