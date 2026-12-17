@@ -308,6 +308,17 @@ pub fn get_sub_pages(
     depth: Option<usize>,
     sorter: SubPagesSorter,
 ) -> Result<Vec<Page>, DocError> {
+    let (paths, locale) = sub_page_paths(url, depth)?;
+    let mut sub_pages = paths
+        .into_iter()
+        .map(|p| Page::read(p, Some(locale)))
+        .collect::<Result<Vec<_>, DocError>>()?;
+    sub_pages.sort_by(sorter.sorter());
+    Ok(sub_pages)
+}
+
+/// Paths of the pages below `url` (excluding the page itself) and its locale.
+fn sub_page_paths(url: &str, depth: Option<usize>) -> Result<(Vec<PathBuf>, Locale), DocError> {
     let redirect = resolve_redirect(url);
     let url = match redirect.as_ref() {
         Some(redirect) if deny_warnings() => {
@@ -321,18 +332,12 @@ pub fn get_sub_pages(
     };
     let doc = Page::from_url_with_fallback(url)?;
     let full_path = doc.full_path();
-    if let Some(folder) = full_path.parent() {
-        let sub_folders = read_sub_folders(folder.to_path_buf(), depth)?;
-
-        let mut sub_pages = sub_folders
-            .iter()
-            .filter(|f| f.as_path() != full_path)
-            .map(|p| Page::read(p, Some(doc.locale())))
-            .collect::<Result<Vec<_>, DocError>>()?;
-        sub_pages.sort_by(sorter.sorter());
-        return Ok(sub_pages);
-    }
-    Ok(vec![])
+    let mut paths = match full_path.parent() {
+        Some(folder) => read_sub_folders(folder.to_path_buf(), depth)?,
+        None => vec![],
+    };
+    paths.retain(|p| p.as_path() != full_path);
+    Ok((paths, doc.locale()))
 }
 
 fn read_sub_folders(folder: PathBuf, depth: Option<usize>) -> Result<Vec<PathBuf>, ignore::Error> {
