@@ -81,11 +81,15 @@ fn suppresses_and_keeps_only_referenced_entries() {
                 IssueType::BrokenLink | IssueType::TemplBrokenLink
             )
         })
-        .map(|issue| issue.content().map(str::to_string))
+        .map(|issue| issue.display_issue().explanation.clone())
         .collect::<Vec<_>>();
     assert_eq!(
         broken,
-        vec![Some("/en-US/docs/Web/API/Unlisted".to_string())]
+        vec![Some(
+            "Link /en-US/docs/Web/API/Unlisted doesn't resolve. If the link is intentional, \
+             add its target slug to _allowed-broken-links.txt"
+                .to_string()
+        )]
     );
 
     assert_eq!(prune_file().unwrap(), 1);

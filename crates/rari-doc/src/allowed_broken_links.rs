@@ -17,6 +17,10 @@ use crate::resolve::{strip_locale_from_url, url_to_folder_path};
 
 const FILE_NAME: &str = "_allowed-broken-links.txt";
 
+/// Appended to broken link flaws on content pages.
+pub(crate) const HINT: &str =
+    ". If the link is intentional, add its target slug to _allowed-broken-links.txt";
+
 static ALLOWED: LazyLock<HashSet<String>> = LazyLock::new(read_allowed);
 
 fn read_allowed() -> HashSet<String> {
@@ -69,9 +73,13 @@ pub(crate) fn render_for_page<T>(page: &impl PageLike, render: impl FnOnce() -> 
             RENDERING_CONTENT_PAGE.set(self.0);
         }
     }
-    let _restore =
-        Restore(RENDERING_CONTENT_PAGE.replace(page.full_path().starts_with(content_root())));
+    let _restore = Restore(RENDERING_CONTENT_PAGE.replace(is_in_content(page)));
     render()
+}
+
+/// Returns whether `page` is in content, whose references keep entries from being pruned.
+pub(crate) fn is_in_content(page: &impl PageLike) -> bool {
+    page.full_path().starts_with(content_root())
 }
 
 /// Like `record_reference`, for macros that look up a page without emitting a link to it.
