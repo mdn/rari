@@ -11,17 +11,31 @@ pub mod parser;
 pub mod render;
 pub mod templs;
 
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use crate::error::DocError;
 
-fn get_or_build_index<T>(
-    index: &OnceLock<T>,
-    build: impl FnOnce() -> Result<T, DocError>,
-) -> Result<&T, DocError> {
-    if let Some(index) = index.get() {
-        return Ok(index);
+/// Lazily built index over a tree of reference pages.
+struct ReferenceIndex<T> {
+    complete: OnceLock<Arc<T>>,
+}
+
+impl<T> ReferenceIndex<T> {
+    const fn new() -> Self {
+        Self {
+            complete: OnceLock::new(),
+        }
     }
-    let built = build().map_err(|error| DocError::ReferenceIndexError(Box::new(error)))?;
-    Ok(index.get_or_init(|| built))
+
+    /// Returns the cached index, or builds it.
+    fn get_or_build(
+        &self,
+        build: impl FnOnce() -> Result<T, DocError>,
+    ) -> Result<Arc<T>, DocError> {
+        if let Some(index) = self.complete.get() {
+            return Ok(Arc::clone(index));
+        }
+        let built = build().map_err(|error| DocError::ReferenceIndexError(Box::new(error)))?;
+        Ok(Arc::clone(self.complete.get_or_init(|| Arc::new(built))))
+    }
 }

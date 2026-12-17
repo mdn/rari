@@ -14,11 +14,11 @@
 //! PascalCase class references across content + translated-content.
 
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use indexmap::IndexSet;
 
-use super::get_or_build_index;
+use super::ReferenceIndex;
 use crate::error::DocError;
 use crate::helpers::subpages::{SubPagesSorter, get_sub_pages};
 use crate::issues::get_issue_counter;
@@ -69,7 +69,7 @@ impl JsRefIndex {
     }
 }
 
-static JS_REF_INDEX: OnceLock<JsRefIndex> = OnceLock::new();
+static JS_REF_INDEX: ReferenceIndex<JsRefIndex> = ReferenceIndex::new();
 
 fn build_index() -> Result<JsRefIndex, DocError> {
     let pages = get_sub_pages(
@@ -188,14 +188,9 @@ fn normalize(name: &str) -> String {
 /// 3. **Constructor redirect.** If the name ended in `()` and the resolved
 ///    class has a `<Class>/<Class>` constructor page (e.g. `Int8Array()` →
 ///    `Global_Objects/Int8Array/Int8Array`), that page is returned instead.
-///
-/// The returned `&'static str` borrows from `JS_REF_INDEX`, which is a
-/// `OnceLock` that lives for the rest of the process.
-pub fn resolve_js_ref(name: &str) -> Result<Option<&'static str>, DocError> {
-    Ok(resolve_from_name(
-        get_or_build_index(&JS_REF_INDEX, build_index)?,
-        name,
-    ))
+pub fn resolve_js_ref(name: &str) -> Result<Option<String>, DocError> {
+    let index = JS_REF_INDEX.get_or_build(build_index)?;
+    Ok(resolve_from_name(&index, name).map(str::to_string))
 }
 
 fn resolve_from_name<'a>(idx: &'a JsRefIndex, name: &str) -> Option<&'a str> {
