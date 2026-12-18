@@ -42,12 +42,12 @@ pub fn svginfo() -> Result<String, DocError> {
                     let element_name = element_name.strip_suffix("&gt;").unwrap_or(element_name);
                     elements.push(svgxref_internal(element_name, env.locale)?)
                 } else {
-                    let anchor = to_snake_case(element);
+                    let display = l10n_json_data("SVG", element, env.locale).unwrap_or(element);
+                    let anchor = RariApi::anchorize(display);
                     let url = format!(
                         "/{}/docs/Web/SVG/Reference/Element#{anchor}",
                         env.locale.as_url_str()
                     );
-                    let display = l10n_json_data("SVG", element, env.locale).unwrap_or(element);
                     let link =
                         RariApi::link(&url, Some(env.locale), Some(display), false, None, false)?;
                     element_groups.push(link);
@@ -91,26 +91,4 @@ pub fn svginfo() -> Result<String, DocError> {
     }
 
     Ok(out)
-}
-
-fn to_snake_case(s: &str) -> String {
-    let underscore_count = s
-        .chars()
-        .skip(1)
-        .filter(|&c| c.is_ascii_uppercase())
-        .count();
-    let mut result = String::with_capacity(s.len() + underscore_count);
-
-    for (i, c) in s.chars().enumerate() {
-        if c.is_ascii_uppercase() {
-            if i != 0 {
-                result.push('_');
-            }
-            result.push(c.to_ascii_lowercase());
-        } else {
-            result.push(c);
-        }
-    }
-
-    result
 }
