@@ -2654,6 +2654,7 @@ dependencies = [
  "dashmap",
  "dialoguer",
  "dotenvy",
+ "libc",
  "mimalloc",
  "rari-deps",
  "rari-doc",
