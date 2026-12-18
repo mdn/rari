@@ -14,6 +14,7 @@ use tracing::{Event, Subscriber};
 use tracing_subscriber::Layer;
 use tracing_subscriber::registry::{LookupSpan, SpanRef};
 
+use crate::allowed_broken_links;
 use crate::pages::page::{Page, PageLike};
 use crate::position_utils::byte_to_char_column;
 use crate::utils::is_unrooted_url;
@@ -532,8 +533,9 @@ impl DIssue {
                     di.fixed = false;
                     di.fixable = Some(false);
                     di.explanation = Some(format!(
-                        "Link {} doesn't resolve",
-                        additional.get("url").map(|s| s.as_str()).unwrap_or("?")
+                        "Link {} doesn't resolve{}",
+                        additional.get("url").map(|s| s.as_str()).unwrap_or("?"),
+                        allowlist_hint(page)
                     ));
                     DIssue::BrokenLink {
                         display_issue: di,
@@ -545,9 +547,10 @@ impl DIssue {
                     di.fixed = false;
                     di.fixable = Some(false);
                     di.explanation = Some(format!(
-                        "{} produces link {} which doesn't resolve",
+                        "{} produces link {} which doesn't resolve{}",
                         source.label,
-                        additional.get("url").map(|s| s.as_str()).unwrap_or("?")
+                        additional.get("url").map(|s| s.as_str()).unwrap_or("?"),
+                        allowlist_hint(page)
                     ));
                     DIssue::Macros {
                         display_issue: di,
@@ -735,6 +738,15 @@ fn issue_source(additional: &mut HashMap<&str, String>) -> IssueSource {
 fn unrooted_note(unrooted: bool) -> &'static str {
     if unrooted {
         " to an unrooted (conflicting/orphaned) page"
+    } else {
+        ""
+    }
+}
+
+/// Only references from content keep an allowlist entry from being pruned.
+fn allowlist_hint(page: &Page) -> &'static str {
+    if allowed_broken_links::is_in_content(page) {
+        allowed_broken_links::HINT
     } else {
         ""
     }

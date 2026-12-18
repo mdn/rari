@@ -7,6 +7,7 @@ use rari_types::fm_types::{FeatureStatus, PageType};
 use rari_types::locale::Locale;
 use rari_utils::concat_strs;
 
+use crate::allowed_broken_links::is_allowed;
 use crate::baseline::get_baseline_status;
 use crate::error::DocError;
 use crate::issues::get_issue_counter;
@@ -284,7 +285,10 @@ pub fn post_process_templ_links(html: &str) -> Result<String, DocError> {
                 None => {}
             }
             let target = resolved.as_deref().unwrap_or(href_no_hash);
-            if !Page::ignore_link_check(target) && !Page::exists_with_fallback(target) {
+            if !Page::ignore_link_check(target)
+                && !Page::exists_with_fallback(target)
+                && !is_allowed(target)
+            {
                 let ic = get_issue_counter();
                 tracing::warn!(source = "templ-broken-link", ic = ic, url = href.as_str());
             }

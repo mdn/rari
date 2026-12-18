@@ -18,6 +18,7 @@ use super::json::{
 use super::page::{Page, PageBuilder, PageLike};
 use super::types::contributors::ContributorSpotlight;
 use super::types::generic::Generic;
+use crate::allowed_broken_links::render_for_page;
 use crate::baseline::{get_baseline, get_mocked_baseline_status};
 use crate::error::DocError;
 use crate::helpers::parents::parents;
@@ -162,7 +163,7 @@ fn build_content<T: PageLike>(page: &T) -> Result<PageContent, DocError> {
             content,
             templs,
             sidebars,
-        } = render(rari_env, page.content(), page.fm_offset())?;
+        } = render_for_page(page, || render(rari_env, page.content(), page.fm_offset()))?;
         (Cow::Owned(content), templs, sidebars)
     } else {
         (Cow::Borrowed(page.content()), vec![], vec![])
