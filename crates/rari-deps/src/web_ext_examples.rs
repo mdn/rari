@@ -1,77 +1,70 @@
-use std::env::{self, VarError};
 use std::path::Path;
 
+use serde::Deserialize;
 use tracing::info;
 use url::Url;
 
 use crate::error::DepsError;
 use crate::external_json::get_json;
 
-const WEB_EXT_EXAMPLES_URL_VAR: &str = "RARI_WEB_EXT_EXAMPLES_URL";
 const DEFAULT_WEB_EXT_EXAMPLES_URL: &str =
     "https://raw.githubusercontent.com/mdn/webextensions-examples/main/examples.json";
 
-fn resolve_url(var: Result<String, VarError>) -> Result<String, DepsError> {
-    match var {
-        Ok(url) => {
-            Url::parse(&url).map_err(|source| DepsError::InvalidEnvUrl {
-                var: WEB_EXT_EXAMPLES_URL_VAR,
-                value: url.clone(),
-                source,
-            })?;
-            info!("Using {WEB_EXT_EXAMPLES_URL_VAR}: {url}");
-            Ok(url)
-        }
-        Err(VarError::NotPresent) => Ok(DEFAULT_WEB_EXT_EXAMPLES_URL.to_string()),
-        Err(source) => Err(DepsError::InvalidEnvVar {
-            var: WEB_EXT_EXAMPLES_URL_VAR,
-            source,
-        }),
-    }
+#[derive(Deserialize)]
+pub struct WebExtExample {
+    pub name: String,
+    pub description: String,
+    pub javascript_apis: Vec<String>,
 }
 
-pub fn update_web_ext_examples(base_path: &Path) -> Result<(), DepsError> {
-    let url = resolve_url(env::var(WEB_EXT_EXAMPLES_URL_VAR))?;
-    get_json("web_ext_examples", &url, base_path)?;
+pub fn update_web_ext_examples(base_path: &Path, url: Option<&Url>) -> Result<(), DepsError> {
+    let url = match url {
+        Some(url) => {
+            info!("Using --web-ext-examples-url: {url}");
+            url.as_str()
+        }
+        None => DEFAULT_WEB_EXT_EXAMPLES_URL,
+    };
+    get_json::<Vec<WebExtExample>>("web_ext_examples", url, base_path)?;
     Ok(())
 }
 
 #[cfg(test)]
 mod test {
-    use std::ffi::OsString;
+    use std::fs;
 
     use super::*;
+    use crate::external_json::test::serve_once;
+
+    const EXAMPLES: &str = r#"[{"name":"a","description":"b","javascript_apis":["tabs.query"]}]"#;
 
     #[test]
-    fn unset_uses_default() {
+    fn downloads_examples_from_override_url() {
+        let dir = tempfile::tempdir().unwrap();
+        let url = Url::parse(&serve_once("200 OK", EXAMPLES)).unwrap();
+
+        update_web_ext_examples(dir.path(), Some(&url)).unwrap();
+
         assert_eq!(
-            resolve_url(Err(VarError::NotPresent)).unwrap(),
-            DEFAULT_WEB_EXT_EXAMPLES_URL
+            fs::read_to_string(dir.path().join("web_ext_examples/data.json")).unwrap(),
+            EXAMPLES
         );
     }
 
     #[test]
-    fn override_is_used() {
-        let url =
-            "https://raw.githubusercontent.com/me/webextensions-examples/branch/examples.json";
-        assert_eq!(resolve_url(Ok(url.to_string())).unwrap(), url);
-    }
+    fn rejects_examples_missing_a_field_and_keeps_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let good_url = Url::parse(&serve_once("200 OK", EXAMPLES)).unwrap();
+        update_web_ext_examples(dir.path(), Some(&good_url)).unwrap();
 
-    #[test]
-    fn empty_is_an_error_naming_the_variable() {
-        let err = resolve_url(Ok(String::new())).unwrap_err();
+        let bad_url =
+            Url::parse(&serve_once("200 OK", r#"[{"name":"a","description":"b"}]"#)).unwrap();
+        let err = update_web_ext_examples(dir.path(), Some(&bad_url)).unwrap_err();
+
+        assert!(matches!(err, DepsError::InvalidJson { .. }), "{err}");
         assert_eq!(
-            err.to_string(),
-            "Invalid `RARI_WEB_EXT_EXAMPLES_URL` \"\": relative URL without a base"
-        );
-    }
-
-    #[test]
-    fn not_unicode_is_an_error_naming_the_variable() {
-        let err = resolve_url(Err(VarError::NotUnicode(OsString::from("x")))).unwrap_err();
-        assert!(
-            err.to_string()
-                .starts_with("Invalid `RARI_WEB_EXT_EXAMPLES_URL`: ")
+            fs::read_to_string(dir.path().join("web_ext_examples/data.json")).unwrap(),
+            EXAMPLES
         );
     }
 }

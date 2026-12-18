@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Duration, Utc};
 use rari_utils::io::read_to_string;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::client::get;
@@ -16,7 +17,11 @@ pub struct LastChecked {
     pub url: Option<String>,
 }
 
-pub fn get_json(name: &str, url: &str, out_path: &Path) -> Result<Option<PathBuf>, DepsError> {
+pub fn get_json<T: DeserializeOwned>(
+    name: &str,
+    url: &str,
+    out_path: &Path,
+) -> Result<Option<PathBuf>, DepsError> {
     let package_path = out_path.join(name);
     let last_check_path = package_path.join("last_check.json");
     let now = Utc::now();
@@ -28,6 +33,10 @@ pub fn get_json(name: &str, url: &str, out_path: &Path) -> Result<Option<PathBuf
     let url_changed = current.url.as_deref() != Some(url);
     if stale || url_changed {
         let buf = get(url)?.error_for_status()?.bytes()?;
+        serde_json::from_slice::<T>(&buf).map_err(|source| DepsError::InvalidJson {
+            url: url.to_string(),
+            source,
+        })?;
 
         if package_path.exists() {
             fs::remove_dir_all(&package_path)?;
@@ -51,14 +60,16 @@ pub fn get_json(name: &str, url: &str, out_path: &Path) -> Result<Option<PathBuf
 }
 
 #[cfg(test)]
-mod test {
+pub(crate) mod test {
     use std::io::{Read, Write as _};
     use std::net::TcpListener;
     use std::thread;
 
+    use serde_json::Value;
+
     use super::*;
 
-    fn serve_once(status: &'static str, body: &'static str) -> String {
+    pub(crate) fn serve_once(status: &'static str, body: &'static str) -> String {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/examples.json", listener.local_addr().unwrap());
         thread::spawn(move || {
@@ -80,7 +91,7 @@ mod test {
         let dir = tempfile::tempdir().unwrap();
         let url = serve_once("200 OK", r#"[{"name":"ok"}]"#);
 
-        get_json("test", &url, dir.path()).unwrap();
+        get_json::<Value>("test", &url, dir.path()).unwrap();
 
         let data = fs::read_to_string(dir.path().join("test/data.json")).unwrap();
         assert_eq!(data, r#"[{"name":"ok"}]"#);
@@ -95,14 +106,36 @@ mod test {
     fn test_get_json_keeps_cache_on_http_error() {
         let dir = tempfile::tempdir().unwrap();
         let good_url = serve_once("200 OK", r#"[{"name":"good"}]"#);
-        get_json("test", &good_url, dir.path()).unwrap();
+        get_json::<Value>("test", &good_url, dir.path()).unwrap();
         let last_check_before =
             fs::read_to_string(dir.path().join("test/last_check.json")).unwrap();
 
         let bad_url = serve_once("404 Not Found", "404: Not Found");
-        let err = get_json("test", &bad_url, dir.path()).unwrap_err();
+        let err = get_json::<Value>("test", &bad_url, dir.path()).unwrap_err();
 
         assert!(matches!(err, DepsError::FetchError(_)), "{err}");
+        assert_eq!(
+            fs::read_to_string(dir.path().join("test/data.json")).unwrap(),
+            r#"[{"name":"good"}]"#
+        );
+        assert_eq!(
+            fs::read_to_string(dir.path().join("test/last_check.json")).unwrap(),
+            last_check_before
+        );
+    }
+
+    #[test]
+    fn test_get_json_keeps_cache_on_invalid_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let good_url = serve_once("200 OK", r#"[{"name":"good"}]"#);
+        get_json::<Value>("test", &good_url, dir.path()).unwrap();
+        let last_check_before =
+            fs::read_to_string(dir.path().join("test/last_check.json")).unwrap();
+
+        let bad_url = serve_once("200 OK", "<html>not json</html>");
+        let err = get_json::<Value>("test", &bad_url, dir.path()).unwrap_err();
+
+        assert!(matches!(err, DepsError::InvalidJson { .. }), "{err}");
         assert_eq!(
             fs::read_to_string(dir.path().join("test/data.json")).unwrap(),
             r#"[{"name":"good"}]"#

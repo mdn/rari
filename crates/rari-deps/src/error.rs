@@ -22,16 +22,10 @@ pub enum DepsError {
     VersionNotFound,
     #[error("Invalid url: {0}")]
     UrlError(#[from] url::ParseError),
-    #[error("Invalid `{var}` {value:?}: {source}")]
-    InvalidEnvUrl {
-        var: &'static str,
-        value: String,
-        source: url::ParseError,
-    },
-    #[error("Invalid `{var}`: {source}")]
-    InvalidEnvVar {
-        var: &'static str,
-        source: std::env::VarError,
+    #[error("Invalid JSON from {url}: {source}")]
+    InvalidJson {
+        url: String,
+        source: serde_json::Error,
     },
     #[error("Version key not found in package.json")]
     PackageVersionNotFound,
