@@ -20,7 +20,7 @@ pub struct WebExtExample {
 pub fn update_web_ext_examples(base_path: &Path, url: Option<&Url>) -> Result<(), DepsError> {
     let url = match url {
         Some(url) => {
-            info!("Using --web-ext-examples-url: {url}");
+            info!("Using WebExtensions examples URL: {url}");
             url.as_str()
         }
         None => DEFAULT_WEB_EXT_EXAMPLES_URL,
