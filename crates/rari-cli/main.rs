@@ -49,7 +49,7 @@ use rari_types::globals::{
 use rari_types::locale::{Locale, LocaleFilter};
 use rari_types::settings::Settings;
 use rari_utils::io::read_to_string;
-use self_update::cargo_crate_version;
+use self_update::{UpdateConfig, cargo_crate_version};
 use tabwriter::TabWriter;
 use tracing::level_filters::LevelFilter;
 use tracing::{Level, info};
@@ -1053,10 +1053,13 @@ fn export_schema(args: ExportSchemaArgs) -> Result<(), Error> {
 }
 
 fn update(version: Option<String>) -> Result<(), Error> {
-    let mut rel_builder = self_update::backends::github::ReleaseList::configure();
-    rel_builder.repo_owner("mdn");
-
-    let releases = rel_builder.repo_name("rari").build()?.fetch()?;
+    // `auth_token_from_env` reads GH_TOKEN or GITHUB_TOKEN, if set, to avoid rate limiting.
+    let releases = self_update::backends::github::ReleaseList::configure()
+        .repo_owner("mdn")
+        .repo_name("rari")
+        .auth_token_from_env()
+        .build()?
+        .fetch()?;
 
     let mut update_builder = self_update::backends::github::Update::configure();
     update_builder
@@ -1066,14 +1069,15 @@ fn update(version: Option<String>) -> Result<(), Error> {
         .show_output(false)
         .no_confirm(true)
         .show_download_progress(true)
-        .current_version(cargo_crate_version!());
-    // Use GH_TOKEN or GITHUB_TOKEN if set to avoid rate limiting.
-    if let Ok(gh_token) = env::var("GH_TOKEN").or_else(|_| env::var("GITHUB_TOKEN")) {
-        update_builder.auth_token(gh_token.as_str());
-    }
+        .current_version(cargo_crate_version!())
+        .auth_token_from_env();
     let target_release = if let Some(version) = version {
-        if let Some(release) = releases.iter().find(|release| release.version == version) {
-            update_builder.target_version_tag(&release.name);
+        if let Some(release) = releases
+            .all()
+            .iter()
+            .find(|release| release.version() == version)
+        {
+            update_builder.release_tag(release.name());
             Some(release)
         } else {
             return Err(anyhow!("No version {version}"));
@@ -1082,28 +1086,32 @@ fn update(version: Option<String>) -> Result<(), Error> {
         None
     };
     let update = update_builder.build()?;
-    let latest = update.get_latest_release().ok();
+    let latest = update
+        .get_latest_release()
+        .ok()
+        .and_then(|releases| releases.latest().cloned());
 
     let target_version = match (&latest, &target_release) {
         (None, None) => return Err(anyhow!("No latest release, specify a version!")),
         (None, Some(target)) => {
-            info!("Updating rari to {}", target.version);
-            &target.version
+            info!("Updating rari to {}", target.version());
+            target.version()
         }
         (Some(latest), None) => {
-            info!("Updating rari to {} (latest)", latest.version);
-            &latest.version
+            info!("Updating rari to {} (latest)", latest.version());
+            latest.version()
         }
-        (Some(latest), Some(target)) if latest.version == target.version => {
-            info!("Updating rari to {} (latest)", latest.version);
-            &latest.version
+        (Some(latest), Some(target)) if latest.version() == target.version() => {
+            info!("Updating rari to {} (latest)", latest.version());
+            latest.version()
         }
         (Some(latest), Some(target)) => {
             info!(
                 "Updating rari to {} (latest {})",
-                target.version, latest.version
+                target.version(),
+                latest.version()
             );
-            &target.version
+            target.version()
         }
     };
 
