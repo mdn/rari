@@ -7,6 +7,7 @@ use rari_types::Popularities;
 use rari_utils::io::read_to_string;
 use serde::Deserialize;
 
+use crate::client::get;
 use crate::current::Current;
 use crate::error::DepsError;
 
@@ -49,7 +50,7 @@ pub fn update_popularities(base_path: &Path) -> Result<Option<PathBuf>, DepsErro
         };
 
         let mut max = f64::INFINITY;
-        let pop_csv = reqwest::blocking::get(CURRENT_URL).expect("unable to download popularities");
+        let pop_csv = get(CURRENT_URL)?;
         let mut rdr = csv::Reader::from_reader(pop_csv);
         for row in rdr.deserialize::<PopularityRow>().flatten().take(LIMIT) {
             if row.page.contains("/docs/") && !row.page.contains(['$', '?']) {
