@@ -276,7 +276,6 @@ pub struct MultiplierRange {
     pub max: u32,
 }
 
-// TODO: This should ignore comments
 // See https://www.w3.org/TR/css-values-4/#component-multipliers
 fn read_multiplier_range(
     tokenizer: &mut Tokenizer,
