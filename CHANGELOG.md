@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0](https://github.com/mdn/rari/compare/v1.3.3...v1.4.0) (2026-12-18)
+
+
+### Features
+
+* **deps:** add `--web-ext-examples-url` option ([#1097](https://github.com/mdn/rari/issues/1097)) ([6fdb5b6](https://github.com/mdn/rari/commit/6fdb5b6d01e391b1eee34270123b33cfad6a05d7))
+
+
+### Bug Fixes
+
+* **css-definition-syntax:** allow white space in multiplier ranges ([#1077](https://github.com/mdn/rari/issues/1077)) ([ceabfb8](https://github.com/mdn/rari/commit/ceabfb80c614c0640cbe21d2a614e7f00010d3f9))
+* **svginfo:** use localized text for element-group anchor links ([#1083](https://github.com/mdn/rari/issues/1083)) ([4dc3def](https://github.com/mdn/rari/commit/4dc3def881563ede379ac3b8250edf351ef0be6b))
+
 ## [1.3.3](https://github.com/mdn/rari/compare/v1.3.2...v1.3.3) (2026-12-10)
 
 
