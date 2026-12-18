@@ -1,9 +1,6 @@
-/// Regression test for <https://github.com/mdn/rari/issues/1009>.
+/// `{{svginfo}}` element-group anchors match the heading on the page the link resolves to.
 ///
-/// Verifies that `{{svginfo}}` element-group links use the correct anchor for
-/// each locale, derived from the localized heading text via `anchorize()`.
-/// When a translated page does not exist, the link must fall back to the en-US
-/// anchor so the fragment points to an actual heading on the English page.
+/// Regression test for <https://github.com/mdn/rari/issues/1009>.
 use std::fs;
 use std::path::Path;
 
@@ -13,11 +10,16 @@ use rari_types::globals::SETTINGS;
 use rari_types::locale::Locale;
 use rari_types::settings::Settings;
 
+struct Case {
+    name: &'static str,
+    locale: Locale,
+    expected_href: &'static str,
+}
+
 fn write_jsondata(root: &Path) {
     let jsondata = root.join("jsondata");
     fs::create_dir_all(&jsondata).unwrap();
 
-    // Minimal SVG data for the `defs` element.
     fs::write(
         jsondata.join("SVGData.json"),
         r#"{
@@ -36,7 +38,6 @@ fn write_jsondata(root: &Path) {
     )
     .unwrap();
 
-    // Localization entries required by svginfo() for both tested locales.
     fs::write(
         jsondata.join("L10n-SVG.json"),
         r#"{
@@ -51,13 +52,13 @@ fn write_jsondata(root: &Path) {
   },
   "animationElements": {
     "en-US": "Animation elements",
-    "zh-CN": "动画元素"
+    "zh-CN": "动画元素",
+    "zh-TW": "動畫元素"
   }
 }"#,
     )
     .unwrap();
 
-    // List separator required when rendering the category list.
     fs::write(
         jsondata.join("L10n-Common.json"),
         r#"{
@@ -84,8 +85,7 @@ fn write_page(root: &Path, locale_folder: &str, slug: &str) {
 
 #[test]
 fn svginfo_element_group_anchors() {
-    // en-US pages live under content_root; translated pages under
-    // content_translated_root.  Both roots need a _redirects.txt sentinel.
+    // Each locale root needs a `_redirects.txt` to be recognized.
     let content = tempfile::tempdir().unwrap();
     let translated = tempfile::tempdir().unwrap();
 
@@ -94,6 +94,9 @@ fn svginfo_element_group_anchors() {
     fs::create_dir_all(content.path().join("en-us")).unwrap();
     fs::write(content.path().join("en-us/_redirects.txt"), "").unwrap();
     write_page(content.path(), "en-us", "Web/SVG/Reference/Element");
+
+    fs::create_dir_all(translated.path().join("zh-tw")).unwrap();
+    fs::write(translated.path().join("zh-tw/_redirects.txt"), "").unwrap();
 
     fs::create_dir_all(translated.path().join("zh-cn")).unwrap();
     fs::write(translated.path().join("zh-cn/_redirects.txt"), "").unwrap();
@@ -108,32 +111,36 @@ fn svginfo_element_group_anchors() {
         })
         .unwrap();
 
-    // en-US: anchorize("Animation elements") == "animation_elements"
-    {
-        let env = RariEnv {
+    for Case {
+        name,
+        locale,
+        expected_href,
+    } in [
+        Case {
+            name: "en-US",
             locale: Locale::EnUs,
-            slug: "Web/SVG/Reference/Element/defs",
-            ..Default::default()
-        };
-        let (html, _) = invoke(&env, "svginfo", vec![]).unwrap();
-        assert!(
-            html.contains("href=\"/en-US/docs/Web/SVG/Reference/Element#animation_elements\""),
-            "en-US: expected #animation_elements in:\n{html}"
-        );
-    }
-
-    // zh-CN: translated page exists, so the localized anchor is used.
-    // anchorize("动画元素") == "动画元素" (non-ASCII characters pass through).
-    {
-        let env = RariEnv {
+            expected_href: "/en-US/docs/Web/SVG/Reference/Element#animation_elements",
+        },
+        Case {
+            name: "zh-CN with translated page",
             locale: Locale::ZhCn,
+            expected_href: "/zh-CN/docs/Web/SVG/Reference/Element#动画元素",
+        },
+        Case {
+            name: "zh-TW without translated page",
+            locale: Locale::ZhTw,
+            expected_href: "/en-US/docs/Web/SVG/Reference/Element#animation_elements",
+        },
+    ] {
+        let env = RariEnv {
+            locale,
             slug: "Web/SVG/Reference/Element/defs",
             ..Default::default()
         };
         let (html, _) = invoke(&env, "svginfo", vec![]).unwrap();
         assert!(
-            html.contains("href=\"/zh-CN/docs/Web/SVG/Reference/Element#动画元素\""),
-            "zh-CN: expected #动画元素 in:\n{html}"
+            html.contains(&format!("href=\"{expected_href}\"")),
+            "{name}: expected {expected_href} in:\n{html}"
         );
     }
 }

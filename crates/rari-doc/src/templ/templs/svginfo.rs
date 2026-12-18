@@ -1,9 +1,11 @@
 use rari_templ_func::rari_f;
 use rari_types::globals::{SVGDataDescription, json_svg_data_lookup};
+use rari_types::locale::Locale;
 
 use super::links::svgxref::svgxref_internal;
 use crate::error::DocError;
 use crate::helpers::l10n::l10n_json_data;
+use crate::pages::page::PageLike;
 use crate::templ::api::RariApi;
 
 #[rari_f(register = "crate::Templ")]
@@ -30,6 +32,15 @@ pub fn svginfo() -> Result<String, DocError> {
         ));
         out.push_str(r#"</td></tr>"#);
 
+        let element_ref_url = format!(
+            "/{}/docs/Web/SVG/Reference/Element",
+            env.locale.as_url_str()
+        );
+        // Without a translated page, links fall back to en-US, whose headings are in English.
+        let anchor_locale = match RariApi::get_page_nowarn(&element_ref_url) {
+            Ok(page) => page.locale(),
+            Err(_) => Locale::EnUs,
+        };
         let (element_groups, elements): (Vec<String>, Vec<String>) = info
             .content
             .elements
@@ -43,11 +54,9 @@ pub fn svginfo() -> Result<String, DocError> {
                     elements.push(svgxref_internal(element_name, env.locale)?)
                 } else {
                     let display = l10n_json_data("SVG", element, env.locale).unwrap_or(element);
-                    let anchor = RariApi::anchorize(display);
-                    let url = format!(
-                        "/{}/docs/Web/SVG/Reference/Element#{anchor}",
-                        env.locale.as_url_str()
-                    );
+                    let anchor_text =
+                        l10n_json_data("SVG", element, anchor_locale).unwrap_or(element);
+                    let url = format!("{element_ref_url}#{}", RariApi::anchorize(anchor_text));
                     let link =
                         RariApi::link(&url, Some(env.locale), Some(display), false, None, false)?;
                     element_groups.push(link);
