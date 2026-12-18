@@ -10,6 +10,7 @@ use crate::external_json::get_json;
 const DEFAULT_WEB_EXT_EXAMPLES_URL: &str =
     "https://raw.githubusercontent.com/mdn/webextensions-examples/main/examples.json";
 
+// Keep in sync with `WebExtExample` in rari-doc/src/helpers/web_ext_examples.rs.
 #[derive(Deserialize)]
 pub struct WebExtExample {
     pub name: String,

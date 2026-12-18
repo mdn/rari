@@ -8,6 +8,7 @@ use tracing::error;
 
 use crate::error::DocError;
 
+// Keep in sync with `WebExtExample` in rari-deps/src/web_ext_examples.rs (validates the download).
 #[derive(Deserialize, Debug, Clone)]
 pub struct WebExtExample {
     pub description: String,
