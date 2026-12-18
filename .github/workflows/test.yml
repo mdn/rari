@@ -23,33 +23,68 @@ jobs:
     outputs:
       rari-binary-artifact-id: ${{ steps.upload.outputs.artifact-id }}
 
-    env:
-      RUSTC_WRAPPER: sccache
-      SCCACHE_GHA_ENABLED: true
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@1a3a6d54512beeaffd394f8d516ca16f2c506a20 # 1.97
+      - name: Install cross
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cross
 
-      - name: sccache-cache
-        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
+      # Same build as in build-and-upload-binaries.yml, to test the binary that gets released.
       - name: Build
-        run: cargo build --locked --release --verbose
+        uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
+        with:
+          bin: rari
+          target: x86_64-unknown-linux-musl
+          profile: release-lto
+          locked: true
+          dry-run: true
+          dry-run-intended: true
 
       - name: Upload binary
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rari-binary
-          path: target/release/rari
+          path: target/x86_64-unknown-linux-musl/release-lto/rari
           retention-days: 1
 
+  # No job runs this binary, but its release build must not break.
+  build-aarch64:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install cross
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cross
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build
+        uses: taiki-e/upload-rust-binary-action@f0d45ae91ee7b8ee928de7a9d04d893a08bcbec6 # v1.30.2
+        with:
+          bin: rari
+          target: aarch64-unknown-linux-musl
+          profile: release-lto
+          locked: true
+          dry-run: true
+          dry-run-intended: true
+
   format:
-    needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,7 +99,6 @@ jobs:
         run: cargo fmt -- --check
 
   test:
-    needs: build
     runs-on: ubuntu-latest
 
     env:
@@ -81,8 +115,64 @@ jobs:
       - name: sccache-cache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
+      # Unversioned: the pinned action determines the version.
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-llvm-cov
+
       - name: Run tests
-        run: cargo test --locked --verbose --workspace --all-targets --no-fail-fast
+        run: cargo llvm-cov --locked --verbose --workspace --all-targets --no-fail-fast --no-report
+
+      - name: Write summary
+        continue-on-error: true
+        run: |
+          REPORT=$(cargo llvm-cov report --workspace --summary-only)
+          {
+            echo "## Test coverage"
+            echo
+            echo '```'
+            grep -E '^(Filename|TOTAL)' <<<"$REPORT"
+            echo '```'
+            echo
+            echo "<details><summary>Per file</summary>"
+            echo
+            echo '```'
+            echo "$REPORT"
+            echo '```'
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Generate HTML report
+        continue-on-error: true
+        run: cargo llvm-cov report --workspace --html
+
+      - name: Upload HTML report
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: target/llvm-cov/html
+          retention-days: 14
+
+  # Separate job, as doctest coverage needs nightly.
+  doc-test:
+    needs: build
+    runs-on: ubuntu-latest
+
+    env:
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: true
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@1a3a6d54512beeaffd394f8d516ca16f2c506a20 # 1.97
+
+      - name: sccache-cache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
 
       - name: Run doc tests
         run: cargo test --locked --verbose --workspace --doc --no-fail-fast

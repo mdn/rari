@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.3](https://github.com/mdn/rari/compare/v1.3.2...v1.3.3) (2026-12-10)
+
+
+### Miscellaneous
+
+* **deps:** bump the cargo group with 2 updates ([#1091](https://github.com/mdn/rari/issues/1091)) ([96f5f65](https://github.com/mdn/rari/commit/96f5f65b564a4515acb5c5b48e8bea72f0f31751))
+* **deps:** bump the cargo group with 5 updates ([#1104](https://github.com/mdn/rari/issues/1104)) ([9281733](https://github.com/mdn/rari/commit/928173307662a7cf73746cab26308cb122b93e83))
+
+## [1.3.2](https://github.com/mdn/rari/compare/v1.3.1...v1.3.2) (2026-12-02)
+
+
+### Performance
+
+* **build:** use thin LTO in `release-lto` profile ([#1084](https://github.com/mdn/rari/issues/1084)) ([24fabb3](https://github.com/mdn/rari/commit/24fabb330409cf918e2d722ce528cb1bf0441a3c))
+* **cli:** use `mimalloc` on musl targets ([#1062](https://github.com/mdn/rari/issues/1062)) ([1b35ab0](https://github.com/mdn/rari/commit/1b35ab0d517f812f7bf1b6fd7874b1e2b4f33a93))
+
+
+### Miscellaneous
+
+* **deps:** bump comrak from 0.59.0 to 1.2.0 ([#1076](https://github.com/mdn/rari/issues/1076)) ([dfe2d3f](https://github.com/mdn/rari/commit/dfe2d3ff7f347a4e35591b4eafb4b0d31cae0cba))
+
+## [1.3.1](https://github.com/mdn/rari/compare/v1.3.0...v1.3.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **cli:** print build timings in seconds ([#1052](https://github.com/mdn/rari/issues/1052)) ([91864d1](https://github.com/mdn/rari/commit/91864d114229ce2c3c672b43bca751361ac488e9))
+* **serve:** log request URL before building page ([#1081](https://github.com/mdn/rari/issues/1081)) ([aa0b8c0](https://github.com/mdn/rari/commit/aa0b8c00103c9b9dfd9ab641fd4288bc454ff0e0))
+* **serve:** return 500 on handler panic instead of aborting ([#1080](https://github.com/mdn/rari/issues/1080)) ([aa25ee5](https://github.com/mdn/rari/commit/aa25ee57c3490fdc7f64a490eac7960292cebd13))
+* **templ-func:** keep body span in `rari_f` wrapper ([#1041](https://github.com/mdn/rari/issues/1041)) ([b4777e9](https://github.com/mdn/rari/commit/b4777e98b029124c338d62d1ec0a65ddcc8b9c71))
+
+
+### Miscellaneous
+
+* **deps:** bump rand from 0.10.3 to 0.10.4 in the cargo group ([#1056](https://github.com/mdn/rari/issues/1056)) ([516f6eb](https://github.com/mdn/rari/commit/516f6eb345577ac35e70f806ecd3c8b968814afc))
+* **deps:** bump the cargo group with 5 updates ([#1075](https://github.com/mdn/rari/issues/1075)) ([7585ef9](https://github.com/mdn/rari/commit/7585ef925f9eddd62a17a4e9022a60790e01d8c2))
+* remove unused functions ([#1042](https://github.com/mdn/rari/issues/1042)) ([8cc9446](https://github.com/mdn/rari/commit/8cc9446b66305e42fcebec6e31da830ed72f2497))
+
 ## [1.3.0](https://github.com/mdn/rari/compare/v1.2.2...v1.3.0) (2026-11-16)
 
 

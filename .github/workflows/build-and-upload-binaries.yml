@@ -35,6 +35,7 @@ jobs:
           target: ${{ matrix.target }}
           build-tool: ${{ matrix.build-tool }}
           profile: release-lto
+          locked: true
 
   publish-npm:
     needs: upload-assets

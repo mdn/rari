@@ -25,6 +25,7 @@ use rari_types::globals::{blog_root, content_root, content_translated_root};
 use rari_types::locale::Locale;
 use serde::Serialize;
 use tower::ServiceExt;
+use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::services::ServeFile;
 use tracing::{Level, error, info, span};
 
@@ -151,8 +152,8 @@ async fn get_json_handler(req: Request) -> Result<Response, AppError> {
                 file = file.as_ref()
             );
             let _enter2 = span.enter();
-            let mut json = page.build()?;
             tracing::info!("{url}");
+            let mut json = page.build()?;
             if let BuiltPage::Doc(json_doc) = &mut json {
                 let m = IN_MEMORY.get_events();
                 let (_, req_issues) = m
@@ -284,7 +285,8 @@ pub fn serve() -> Result<(), anyhow::Error> {
             let app = Router::new()
                 .route("/_document/fixfixableflaws", put(wrapped_fix_issues))
                 .route("/{locale}/search-index.json", get(get_search_index_handler))
-                .fallback(wrapped_handler);
+                .fallback(wrapped_handler)
+                .layer(CatchPanicLayer::new());
 
             const PORT: u16 = 8083;
             let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{PORT}"))
