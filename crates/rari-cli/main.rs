@@ -193,8 +193,9 @@ struct SyncTranslatedContentArgs {
 
 #[derive(Args)]
 struct UpdateArgs {
-    #[arg(long)]
-    version: Option<String>,
+    /// Release to install (defaults to the latest)
+    #[arg(value_name = "VERSION")]
+    target_version: Option<String>,
 }
 
 #[derive(Args)]
@@ -1034,7 +1035,7 @@ fn main() -> Result<(), Error> {
                 );
             }
         },
-        Commands::Update(args) => update(args.version)?,
+        Commands::Update(args) => update(args.target_version)?,
         Commands::ExportSchema(args) => export_schema(args)?,
     }
     Ok(())
@@ -1136,6 +1137,12 @@ mod tests {
             locale,
             known,
         }
+    }
+
+    #[test]
+    fn cli_definition_is_valid() {
+        use clap::CommandFactory;
+        Cli::command().debug_assert();
     }
 
     #[test]
