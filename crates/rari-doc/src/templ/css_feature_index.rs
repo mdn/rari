@@ -9,13 +9,14 @@
 //! a `<type>` in a formal-syntax box is documented at all.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::OnceLock;
+use std::path::PathBuf;
+use std::sync::Arc;
 
 use css_syntax::syntax::CssRefKind;
 
-use super::get_or_build_index;
+use super::ReferenceIndex;
 use crate::error::DocError;
-use crate::helpers::subpages::{SubPagesSorter, get_sub_pages};
+use crate::helpers::subpages::{SubPagesSorter, get_sub_pages_skipping_errors};
 use crate::pages::page::PageLike;
 
 const WEB_CSS_REFERENCE_PREFIX: &str = "Web/CSS/Reference/";
@@ -71,13 +72,14 @@ impl CssFeatureIndex {
     }
 }
 
-static CSS_FEATURE_INDEX: OnceLock<CssFeatureIndex> = OnceLock::new();
+static CSS_FEATURE_INDEX: ReferenceIndex<CssFeatureIndex> = ReferenceIndex::new();
 
-fn build_index() -> Result<CssFeatureIndex, DocError> {
+fn build_index() -> Result<(CssFeatureIndex, Vec<PathBuf>), DocError> {
     // Slugs are locale-invariant in MDN content, so it's enough to walk the
     // en-US tree — the resulting paths are reused unchanged across locales
     // when constructing URLs.
-    let pages = get_sub_pages("/en-US/docs/Web/CSS/Reference", None, SubPagesSorter::Slug)?;
+    let (pages, skipped) =
+        get_sub_pages_skipping_errors("/en-US/docs/Web/CSS/Reference", None, SubPagesSorter::Slug)?;
 
     let mut map: HashMap<String, Vec<String>> = HashMap::new();
     let mut unknown_categories: HashSet<String> = HashSet::new();
@@ -101,7 +103,7 @@ fn build_index() -> Result<CssFeatureIndex, DocError> {
         }
         index_one(&mut map, after_ref);
     }
-    Ok(CssFeatureIndex(map))
+    Ok((CssFeatureIndex(map), skipped))
 }
 
 /// Add the index entries for a single `Web/CSS/Reference/<after_ref>` page.
@@ -164,8 +166,8 @@ fn add_suffix_aliases(
     }
 }
 
-pub(crate) fn css_feature_index() -> Result<&'static CssFeatureIndex, DocError> {
-    get_or_build_index(&CSS_FEATURE_INDEX, build_index)
+pub(crate) fn css_feature_index() -> Result<Arc<CssFeatureIndex>, DocError> {
+    CSS_FEATURE_INDEX.get_or_build(build_index)
 }
 
 fn resolve_formal_syntax_ref_from_map<'a>(

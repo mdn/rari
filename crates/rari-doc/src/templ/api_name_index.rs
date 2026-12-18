@@ -5,30 +5,33 @@
 //! (e.g. `Window/structuredClone`).
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::path::PathBuf;
 
 use indexmap::IndexSet;
 
-use super::get_or_build_index;
+use super::ReferenceIndex;
 use crate::error::DocError;
-use crate::helpers::subpages::{SubPagesSorter, get_sub_pages};
+use crate::helpers::subpages::{SubPagesSorter, get_sub_pages_skipping_errors};
 use crate::pages::page::PageLike;
 
 const WEB_API_PREFIX: &str = "Web/API/";
 
-static API_NAME_INDEX: OnceLock<HashMap<String, IndexSet<String>>> = OnceLock::new();
+type ApiNameIndex = HashMap<String, IndexSet<String>>;
 
-fn build_index() -> Result<HashMap<String, IndexSet<String>>, DocError> {
-    let pages = get_sub_pages("/en-US/docs/Web/API", None, SubPagesSorter::Slug)?;
+static API_NAME_INDEX: ReferenceIndex<ApiNameIndex> = ReferenceIndex::new();
 
-    let mut map: HashMap<String, IndexSet<String>> = HashMap::new();
+fn build_index() -> Result<(ApiNameIndex, Vec<PathBuf>), DocError> {
+    let (pages, skipped) =
+        get_sub_pages_skipping_errors("/en-US/docs/Web/API", None, SubPagesSorter::Slug)?;
+
+    let mut map = ApiNameIndex::new();
     for page in pages {
         let Some(sub_slug) = page.slug().strip_prefix(WEB_API_PREFIX) else {
             continue;
         };
         index_one(&mut map, sub_slug);
     }
-    Ok(map)
+    Ok((map, skipped))
 }
 
 /// Add the index entries (full key, plus optional `_static` and `Window/*`
@@ -86,14 +89,9 @@ fn insert(map: &mut HashMap<String, IndexSet<String>>, key: &str, value: String)
 /// the one with the fewest path segments wins (so a top-level interface like
 /// `Window` is preferred over a nested leaf like
 /// `DocumentPictureInPicture/window`).
-///
-/// The returned `&'static str` borrows from `API_NAME_INDEX`, which is a
-/// `OnceLock` that lives for the rest of the process.
-pub fn resolve_api_name(normalized: &str) -> Result<Option<&'static str>, DocError> {
-    Ok(resolve_from_map(
-        get_or_build_index(&API_NAME_INDEX, build_index)?,
-        normalized,
-    ))
+pub fn resolve_api_name(normalized: &str) -> Result<Option<String>, DocError> {
+    let index = API_NAME_INDEX.get_or_build(build_index)?;
+    Ok(resolve_from_map(&index, normalized).map(str::to_string))
 }
 
 fn segments(value: &str) -> usize {

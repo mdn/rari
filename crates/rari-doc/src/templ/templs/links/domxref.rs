@@ -68,7 +68,7 @@ pub fn domxref(
     let mut url = format!(
         "/{}/docs/Web/API/{}",
         env.locale.as_url_str(),
-        resolved.unwrap_or(&api),
+        resolved.as_deref().unwrap_or(&api),
     );
     if let Some(anchor) = anchor {
         if !anchor.starts_with('#') {
