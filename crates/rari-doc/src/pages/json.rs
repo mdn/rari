@@ -137,6 +137,9 @@ pub struct Prose {
 /// * `query` - A `String` that holds the query string for BCD data.
 /// * `content` - An `Option<String>` that holds the optional content of the compatibility section. This field
 ///   is skipped during serialization if it is `None`.
+/// * `breadcrumbs` - A `Vec<CompatBreadcrumb>` that holds one segment per part of `query` (minus the leading
+///   parts shared by all such sections on the page). Only set for sections without an authored heading on
+///   pages with multiple BCD queries. This field is skipped during serialization if it is empty.
 #[derive(Debug, Clone, Serialize, Default, JsonSchema)]
 pub struct Compat {
     pub id: Option<String>,
@@ -144,8 +147,25 @@ pub struct Compat {
     #[serde(rename = "isH3")]
     pub is_h3: bool,
     pub query: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub breadcrumbs: Vec<CompatBreadcrumb>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content: Option<String>,
+}
+
+/// Represents one segment of a compatibility section's breadcrumb.
+///
+/// # Fields
+///
+/// * `html` - A `String` that holds the segment as HTML: the BCD description if there is one, otherwise the
+///   key part wrapped in `<code>`.
+/// * `url` - An `Option<String>` that holds the URL of the segment's MDN page, in the page's locale if it
+///   exists there, otherwise in `en-US`. This field is skipped during serialization if it is `None`.
+#[derive(Debug, Clone, Serialize, Default, JsonSchema, PartialEq, Eq)]
+pub struct CompatBreadcrumb {
+    pub html: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
 }
 
 /// Represents a specifications section on a page, one of the possible `Section` items in the list of body sections.
