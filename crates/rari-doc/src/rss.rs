@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::Arc;
 
-use chrono::{NaiveTime, Utc};
+use chrono::NaiveTime;
 use rari_types::locale::default_locale;
 use rari_utils::concat_strs;
 use rss::{Channel, Enclosure, Guid, Image, Item};
@@ -87,7 +87,11 @@ pub fn create_rss(
         image: Some(image),
         copyright: Some(copyright.to_owned()),
         items,
-        last_build_date: Some(Utc::now().to_rfc2822()),
+        last_build_date: documents
+            .iter()
+            .map(|post| post.meta.date)
+            .max()
+            .map(|date| date.and_time(NaiveTime::default()).and_utc().to_rfc2822()),
         docs: Some(docs.to_owned()),
         ..Default::default()
     };
