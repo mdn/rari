@@ -56,6 +56,7 @@ use tracing::{Level, info};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{Layer, filter};
+use url::Url;
 
 mod serve;
 
@@ -74,6 +75,13 @@ struct Cli {
     /// Force update all dependencies, ignoring cache
     #[arg(long, conflicts_with = "skip_updates")]
     force_updates: bool,
+    /// Override the URL of the WebExtensions examples JSON.
+    #[arg(
+        long,
+        env = "RARI_WEB_EXT_EXAMPLES_URL",
+        conflicts_with = "skip_updates"
+    )]
+    web_ext_examples_url: Option<Url>,
     #[command(flatten)]
     verbose: Verbosity,
     #[command(subcommand)]
@@ -497,7 +505,10 @@ fn main() -> Result<(), Error> {
         rari_deps::developer_signals::update_developer_signals(rari_types::globals::data_dir())?;
         rari_deps::bcd::update_bcd(rari_types::globals::data_dir())?;
         rari_deps::mdn_data::update_mdn_data(rari_types::globals::data_dir())?;
-        rari_deps::web_ext_examples::update_web_ext_examples(rari_types::globals::data_dir())?;
+        rari_deps::web_ext_examples::update_web_ext_examples(
+            rari_types::globals::data_dir(),
+            cli.web_ext_examples_url.as_ref(),
+        )?;
         rari_deps::popularities::update_popularities(rari_types::globals::data_dir())?;
     }
 
@@ -1129,6 +1140,47 @@ fn update(version: Option<String>) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const EXAMPLES_URL: &str = "https://example.com/examples.json";
+
+    #[test]
+    fn web_ext_examples_url_is_parsed() {
+        let cli = Cli::try_parse_from([
+            "rari",
+            "--web-ext-examples-url",
+            EXAMPLES_URL,
+            "git-history",
+        ])
+        .unwrap();
+        assert_eq!(
+            cli.web_ext_examples_url,
+            Some(Url::parse(EXAMPLES_URL).unwrap())
+        );
+    }
+
+    #[test]
+    fn web_ext_examples_url_rejects_invalid_urls() {
+        for value in ["", "not a url"] {
+            let err = Cli::try_parse_from(["rari", "--web-ext-examples-url", value, "git-history"])
+                .err()
+                .unwrap();
+            assert_eq!(err.kind(), clap::error::ErrorKind::ValueValidation);
+        }
+    }
+
+    #[test]
+    fn web_ext_examples_url_conflicts_with_skip_updates() {
+        let err = Cli::try_parse_from([
+            "rari",
+            "--skip-updates",
+            "--web-ext-examples-url",
+            EXAMPLES_URL,
+            "git-history",
+        ])
+        .err()
+        .unwrap();
+        assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
 
     fn record(name: &str, locale: Locale, known: bool) -> TemplStatEvent {
         TemplStatEvent::Record {
