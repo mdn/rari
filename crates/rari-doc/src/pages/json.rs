@@ -678,8 +678,8 @@ pub enum BuiltPage {
 ///
 /// # Fields
 ///
-/// * `previous` - An `Option<SlugNTitle>` that holds the the slug and title for the previous page, if available.
-/// * `next` - An `Option<SlugNTitle>` that holds the the slug and title for the next page, if available.
+/// * `previous` - An `Option<SlugNTitle>` that holds the slug and title for the previous page, if available.
+/// * `next` - An `Option<SlugNTitle>` that holds the slug and title for the next page, if available.
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
 #[serde(default)]
 pub struct PrevNextBySlug {
@@ -716,8 +716,8 @@ pub struct SlugNTitle {
 ///
 /// # Fields
 ///
-/// * `previous` - An `Option<UrlNTitle>` that holds the the URL and title for the previous page, if available.
-/// * `next` - An `Option<UrlNTitle>` that holds the the URL and title for the next page, if available.
+/// * `previous` - An `Option<UrlNTitle>` that holds the URL and title for the previous page, if available.
+/// * `next` - An `Option<UrlNTitle>` that holds the URL and title for the next page, if available.
 #[derive(Deserialize, Serialize, Clone, Debug, Default, JsonSchema)]
 #[serde(default)]
 pub struct PrevNextByUrl {
